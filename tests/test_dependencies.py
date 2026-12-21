@@ -12,7 +12,7 @@ REQUIREMENTS = PROJECT_ROOT / "requirements.txt"
 REQUIREMENTS_DEV = PROJECT_ROOT / "requirements-dev.txt"
 
 # Only the tools use these; the program itself never imports them.
-DEV_DEPENDENCIES = {"pillow", "pyinstaller", "ruff"}
+DEV_DEPENDENCIES = {"pillow", "pip-audit", "pyinstaller", "ruff"}
 
 DIRECT_DEPENDENCIES = {
     "keyring",
