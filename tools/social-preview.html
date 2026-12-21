@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cotejo social preview (1280×640)</title>
+<!-- GitHub social preview, saved as docs/social-preview.png.
+     Capture it with a headless browser, from the project folder:
+       chrome --headless --hide-scrollbars --window-size=1280,640 --user-data-dir=<empty folder> --screenshot=<absolute path>/docs/social-preview.png file:///<absolute path>/tools/social-preview.html -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body { padding: 28px 56px 0; background: #e9e9e6; color: #1f1f1f; font-family: "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; height: 48px; margin-bottom: 22px; }
+  header img { width: 40px; height: 40px; }
+  h1 { font-weight: 600; font-size: 32px; }
+  p { margin-left: 6px; font-size: 22px; color: #4d4d4d; }
+  .screen { display: block; width: 1168px; border: 1px solid #b9b9b4; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="../ui/resources/icons/app.svg" alt="">
+    <h1>Cotejo</h1>
+    <p>Stock, price and lead time from supplier portals without an API</p>
+  </header>
+  <img class="screen" src="../docs/screenshots/lookup-batch-desktop-light.webp" alt="">
+</body>
+</html>
