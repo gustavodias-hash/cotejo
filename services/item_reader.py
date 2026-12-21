@@ -12,6 +12,12 @@ from core.gtin import normalize_ean
 from core.models import Item
 from core.text import comparable
 from services.number_parser import parse_decimal
+from services.spreadsheet_guard import (
+    MAXIMUM_ROWS,
+    TOO_MANY_ROWS,
+    SpreadsheetLimitError,
+    check_spreadsheet,
+)
 
 ENGINES = {".xlsx": "openpyxl", ".xls": "xlrd", ".ods": "odf"}
 HEADER_SEARCH_ROWS = 20
@@ -54,9 +60,10 @@ def read_items(path) -> ItemSheet:
     header, columns = _find_header(frame)
     items = []
     warnings = []
-    for index in range(header + 1, len(frame)):
-        row = frame.iloc[index]
-        cells = {name: row.iloc[position] for name, position in columns.items()}
+    # One pandas object per row would be slow in a long list.
+    rows = frame[list(columns.values())].iloc[header + 1 :]
+    for index, row in enumerate(rows.itertuples(index=False, name=None), header + 1):
+        cells = dict(zip(columns, row))
         if all(_is_blank(value) for value in cells.values()):
             continue
         item = _read_item(index + 1, cells, warnings)
@@ -70,12 +77,20 @@ def _read_frame(path):
     if engine is None:
         raise ItemSheetError("Use uma planilha XLSX, XLS ou ODS.")
     try:
+        check_spreadsheet(path)
         # Objects keep numeric cells apart from text, which the EAN rules need.
-        return pd.read_excel(path, header=None, dtype=object, engine=engine)
+        frame = pd.read_excel(
+            path, header=None, dtype=object, engine=engine, nrows=MAXIMUM_ROWS + 1
+        )
+    except SpreadsheetLimitError as exc:
+        raise ItemSheetError(str(exc)) from exc
     except FileNotFoundError as exc:
         raise ItemSheetError("A planilha de itens não foi encontrada.") from exc
     except Exception as exc:
         raise ItemSheetError("A planilha de itens não pôde ser lida.") from exc
+    if len(frame) > MAXIMUM_ROWS:
+        raise ItemSheetError(TOO_MANY_ROWS)
+    return frame
 
 
 def _find_header(frame):
