@@ -1,0 +1,126 @@
+"""Python threads with ordered delivery on the Qt thread and cooperative stop."""
+
+import logging
+import threading
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+
+from operations.context import OperationCancelledError, OperationContext, Outcome
+
+logger = logging.getLogger(__name__)
+
+
+class _Bridge(QObject):
+    event = Signal(int, str, object)
+
+
+def _execute(job, context, bridge, generation):
+    """Run a job, which never receives a screen or a widget."""
+    try:
+        result = job(context)
+    except OperationCancelledError:
+        result = Outcome("cancelled")
+    except Exception:
+        logger.debug("Job failed", exc_info=True)
+        result = Outcome("error", error="A operação parou por uma falha interna.")
+    bridge.event.emit(generation, "terminal", result)
+
+
+class OperationRunner(QObject):
+    log = Signal(object)
+    progress = Signal(int)
+    item = Signal(object)
+    finished = Signal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.bridge = _Bridge(self)
+        self.bridge.event.connect(self._receive, Qt.ConnectionType.QueuedConnection)
+        self.thread = None
+        self.context = None
+        self.kind = None
+        self._generation = 0
+        self._outcome = None
+        self._accepting = True
+        self._callbacks = []
+        self._reap_timer = QTimer(self)
+        self._reap_timer.setInterval(50)
+        self._reap_timer.timeout.connect(self._reap)
+
+    @property
+    def busy(self):
+        return self.thread is not None
+
+    def start(self, kind, job):
+        if self.busy or not self._accepting:
+            return False
+        self._generation += 1
+        generation = self._generation
+        bridge = self.bridge
+        self.kind = kind
+        self.context = OperationContext(
+            lambda event, payload: bridge.event.emit(generation, event, payload)
+        )
+        self._outcome = None
+        try:
+            self.thread = threading.Thread(
+                target=_execute,
+                args=(job, self.context, bridge, generation),
+                name=f"operation-{kind}",
+                daemon=False,
+            )
+            self.thread.start()
+        except Exception:
+            self.thread = None
+            self.context = None
+            self.finished.emit(Outcome("error", error="A operação não pôde começar."))
+        return True
+
+    def cancel(self):
+        if self.context is not None:
+            self.context.cancel()
+
+    def quiesce(self, callback):
+        self._accepting = False
+        self.cancel()
+        if self.busy:
+            self._callbacks.append(callback)
+        else:
+            callback()
+
+    def resume(self):
+        if not self.busy:
+            self._accepting = True
+
+    @Slot(int, str, object)
+    def _receive(self, generation, event, payload):
+        if generation != self._generation or not self.busy or self._outcome is not None:
+            return
+        if event == "log":
+            self.log.emit(payload)
+        elif event == "progress":
+            self.progress.emit(payload)
+        elif event == "item":
+            self.item.emit(payload)
+        elif event == "terminal":
+            self._outcome = payload
+            self._reap()
+
+    @Slot()
+    def _reap(self):
+        # The terminal signal may arrive before Thread.run actually returns.
+        # The timer covers only this short gap; there is no polling during work.
+        if self.thread is None:
+            return
+        if self.thread.is_alive():
+            self._reap_timer.start()
+            return
+        self._reap_timer.stop()
+        self.thread.join(timeout=0)
+        self.thread = None
+        self.context = None
+        outcome = self._outcome
+        self.finished.emit(outcome)
+        callbacks, self._callbacks = self._callbacks, []
+        for callback in callbacks:
+            callback()
