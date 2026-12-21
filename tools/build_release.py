@@ -1,6 +1,6 @@
 """Build the Windows package, check it and write its SHA-256.
 
-Usage: ``python -m tools.build_release [--tag v1.0.0]``. The folder ``dist/``
+Usage: ``python -m tools.build_release [--tag v1.1.0]``. The folder ``dist/``
 receives a .zip and a .sha256 file. The package is extracted to a temporary
 folder and must pass ``--smoke-test`` there, off screen.
 """

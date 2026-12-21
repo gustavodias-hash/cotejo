@@ -15,6 +15,8 @@ python -m demo.spreadsheets                 # regenerate demo/samples/
 python -m tools.capture_screenshots         # regenerate docs/screenshots/ and the GIF, off screen
 python main.py --smoke-test                 # open the app off screen, check it and close it
 python -m tools.build_release               # .zip, smoke test and SHA-256 in dist/, Windows only
+python -m tools.measure_batch               # time and memory of 5,000 items, off screen
+python -m pip_audit -r requirements.txt -r requirements-dev.txt
 ```
 
 ## Structure
@@ -28,8 +30,8 @@ python -m tools.build_release               # .zip, smoke test and SHA-256 in di
 - `portals/`: what the supplier and documents portals do with one item.
 - `ui/`: screens, widgets and `operation_runner.py`, which runs the jobs in background threads.
 - `demo/`: two simulated supplier sites with different markup, dataset, PDFs and sample spreadsheets.
-- `tools/`: release build, screenshots, GIF and `social-preview.html`.
-- `docs/DEVELOPMENT.md`: environment, tests, build and how to create a portal profile.
+- `tools/`: release build, measurements, screenshots, GIF and `social-preview.html`.
+- `docs/`: `DEVELOPMENT.md` (environment, tests, build and how to create a portal profile), `performance.md` (measurements) and `INCIDENT.md` (what to do about a vulnerability).
 - `tests/`: `test_headless.py` and `test_ui_operations.py` run from end to end against the simulated portals.
 
 ## Rules
@@ -44,6 +46,7 @@ python -m tools.build_release               # .zip, smoke test and SHA-256 in di
 - Tests never reach the network or a real printer and never open a window (`QT_QPA_PLATFORM=offscreen`).
 - Real printing is Windows only. Everything else must run on Linux too.
 - Widgets are used only from the interface thread; operations report through signals.
+- Each supplier has its own thread and session; the order of the results never depends on which one answers first.
 - Requirements use exact pins (`tests/test_dependencies.py` checks them).
 - The version is in `pyproject.toml`, `cotejo/__init__.py` and `CHANGELOG.md`; `tests/test_release.py` checks that they match.
 
@@ -54,4 +57,5 @@ python -m tools.build_release               # .zip, smoke test and SHA-256 in di
 - Conventional Commits in English, in the imperative mood.
 - Screenshots in `docs/screenshots/<screen>-desktop-<theme>.webp`, 1440 px wide, up to about 150 KB each. The GIF of the batch is 960 px wide.
 - MIT license, and the discreet credit with the source link in the status bar and in the "Sobre" window.
-- SemVer. A `v*` tag makes CI build a draft release with the package and its checksum, published by hand.
+- SemVer. A `v*` tag makes CI build a draft release with the package, its checksum and its attestation, published by hand. A published release is immutable.
+- GitHub Actions are pinned by commit SHA, with the version in a comment, and only the release job has more than read permission.

@@ -83,9 +83,9 @@ python -m pip check
 ```
 
 - `requirements.txt` has what the program imports.
-- `requirements-dev.txt` adds Ruff, PyInstaller and Pillow, which only the tools use.
+- `requirements-dev.txt` adds Ruff, PyInstaller, Pillow and pip-audit, which only the tools and the checks use.
 
-Every requirement has an exact version. After changing one, run `tests/test_dependencies.py`, which compares the files with the imports of the code.
+Every requirement has an exact version. After changing one, run `tests/test_dependencies.py`, which compares the files with the imports of the code. Dependabot proposes updates every week, seven days after a version is published; security updates do not wait.
 
 ## Tests
 
@@ -109,9 +109,14 @@ CI runs these on every push, besides the tests:
 python -m ruff check .
 python -m ruff format --check .
 python -m pip check
+python -m pip_audit -r requirements.txt -r requirements-dev.txt
 ```
 
-The interface tests also check the contrast of both themes, the smallest text size and that no screen needs to scroll in a 1366 × 768 display.
+`pip-audit` fails if any dependency, direct or not, has a known vulnerability. An exception needs its reason and a review date in this file.
+
+The interface tests also check the contrast of both themes, the smallest text size, the size of everything that can be clicked and that no screen needs to scroll in a 1366 × 768 display. The interface has no animations.
+
+`python -m tools.measure_batch` measures a long batch. The results are in [performance.md](performance.md).
 
 ## Images
 
@@ -137,14 +142,23 @@ The command:
 4. extracts the `.zip` to a temporary folder and runs `Cotejo.exe --smoke-test` there, off screen;
 5. writes the SHA-256 in a file beside the `.zip`.
 
-`--smoke-test` also works with `python main.py`. It reads the sample spreadsheets, runs a batch against the simulated portals, opens the main window and the "Sobre" window, closes everything and returns 0. If something fails, it returns 1 and writes the reason to `smoke-test-error.log`, beside the program.
+`--smoke-test` also works with `python main.py`. It checks that the password vault of Windows is found, without writing to it, reads the sample spreadsheets, runs a batch against the simulated portals, opens the main window and the "Sobre" window, closes everything and returns 0. If something fails, it returns 1 and writes the reason to `smoke-test-error.log`, beside the program.
 
 ## Release
 
 1. Change the version in `pyproject.toml` and `cotejo/__init__.py`, and describe it in `CHANGELOG.md`. A test checks that the three match.
 2. Push to `main` and wait for CI.
-3. Create and push the tag, such as `v1.0.0`. CI runs the tests again, builds the package and attaches the `.zip` and the `.sha256` file to a draft release.
-4. Review the draft, write the notes and publish it. To check a download in PowerShell, compare `Get-FileHash .\Cotejo-v1.0.0-windows-x64.zip` with the `.sha256` file.
+3. Create and push the tag, such as `v1.1.0`. CI runs the tests again, builds the package, attests where it was built and attaches the `.zip` and the `.sha256` file to a draft release.
+4. Download the `.zip` of the draft and check it in PowerShell:
+
+   ```powershell
+   Get-FileHash .\Cotejo-v1.1.0-windows-x64.zip   # the same value as in the .sha256 file
+   gh attestation verify .\Cotejo-v1.1.0-windows-x64.zip -R gustavodias-hash/cotejo
+   ```
+
+5. Extract it, run `Cotejo.exe --smoke-test` with `QT_QPA_PLATFORM=offscreen`, write the notes and publish the release. A published release is immutable, so a correction is always a new version.
+
+What to do about a vulnerability is in [INCIDENT.md](INCIDENT.md).
 
 ## Create a portal profile
 
