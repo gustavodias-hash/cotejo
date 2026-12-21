@@ -17,7 +17,8 @@ SPREADSHEETS = "Planilhas (*.xlsx *.xls *.ods)"
 EMPTY_TITLE = "Arraste a planilha para cá"
 EMPTY_DETAIL = "ou clique para escolher: .xlsx, .xls ou .ods"
 WRONG_TYPE = "Este arquivo não é uma planilha .xlsx, .xls ou .ods."
-DROPZONE_HEIGHT = 96
+# Room for a message of two lines.
+DROPZONE_HEIGHT = 108
 WRONG_COUNT = "Solte uma planilha por vez."
 
 

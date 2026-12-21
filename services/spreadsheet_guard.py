@@ -56,7 +56,7 @@ def check_spreadsheet(path):
             raise SpreadsheetLimitError("A planilha tem arquivos internos demais.")
         if unpacked > MAXIMUM_UNPACKED_MEGABYTES * MEGABYTE:
             raise SpreadsheetLimitError(
-                "O conteúdo da planilha, descompactado, passa do limite de "
+                "Descompactada, a planilha passa do limite de "
                 f"{MAXIMUM_UNPACKED_MEGABYTES} MB."
             )
         if path.suffix.lower() == ".ods":

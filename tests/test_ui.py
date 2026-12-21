@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from core.app_state import app_state
 from cotejo import __version__
 from demo.spreadsheets import DOCUMENTS, REPLENISHMENT, SAMPLES_DIRECTORY
+from services.spreadsheet_guard import TOO_MANY_ROWS
 from tests.qt_support import flush_deleted_widgets, wait_until
 from ui.application import Application, MainWindow
 from ui.icons import ICON_SIZES, app_icon
@@ -281,6 +282,23 @@ class QtUiTests(unittest.TestCase):
         self.assertIn("não pôde ser lida", selector.detail.text())
         selector.remove_button.click()
         self.assertEqual((selector.path, selector.error), ("", ""))
+
+    def test_long_messages_fit_the_drop_zone(self):
+        window = self.window(1200, 630)
+        selector = window.pages["lookup"].input_selector
+        selector.set_path(SAMPLES_DIRECTORY / REPLENISHMENT)
+        wait_until(lambda: not selector.runner.busy)
+        for message in (
+            "A planilha precisa de uma coluna EAN, SKU ou DESCRIÇÃO.",
+            "Descompactada, a planilha passa do limite de 200 MB.",
+            TOO_MANY_ROWS,
+        ):
+            selector.refuse(message)
+            QApplication.processEvents()
+            detail = selector.detail
+            self.assertGreaterEqual(
+                detail.height(), detail.heightForWidth(detail.width()), message
+            )
 
     def test_drop_zone_opens_the_dialog_with_mouse_and_keyboard(self):
         calls = []

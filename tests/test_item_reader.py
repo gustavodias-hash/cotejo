@@ -165,7 +165,7 @@ class SheetLimitTests(unittest.TestCase):
                         entry.write(megabyte)
             self.assertLess(path.stat().st_size, 2 * 1024 * 1024)
             with self.subTest(extension=extension):
-                self.assert_refused(path, "descompactado, passa do limite de 200 MB")
+                self.assert_refused(path, "Descompactada, .* limite de 200 MB")
 
     def test_more_than_100_thousand_rows(self):
         cell = "<row><c><v>1</v></c></row>"
