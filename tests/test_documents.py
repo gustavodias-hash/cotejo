@@ -4,7 +4,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 
 from config.profile import DocumentKind
 from core.activity_log import LogLevel

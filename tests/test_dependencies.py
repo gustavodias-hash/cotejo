@@ -18,7 +18,7 @@ DIRECT_DEPENDENCIES = {
     "odfpy",
     "openpyxl",
     "pandas",
-    "pypdf2",
+    "pypdf",
     "pyside6",
     "python-dotenv",
     "pywin32",
@@ -28,11 +28,11 @@ DIRECT_DEPENDENCIES = {
 
 MODULE_TO_PACKAGE = {
     "PIL": "pillow",
-    "PyPDF2": "pypdf2",
     "PySide6": "pyside6",
     "dotenv": "python-dotenv",
     "openpyxl": "openpyxl",
     "pandas": "pandas",
+    "pypdf": "pypdf",
     "requests": "requests",
     "win32print": "pywin32",
 }

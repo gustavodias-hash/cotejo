@@ -11,7 +11,7 @@ import time
 from enum import Enum
 from pathlib import Path
 
-from PyPDF2 import PdfReader, PdfWriter, Transformation
+from pypdf import PdfReader, PdfWriter, Transformation
 
 from core.app_state import app_state
 from core.text import comparable
@@ -153,10 +153,12 @@ def get_default_printer():
 def extract_first_page(content, destination):
     """Write the first page of a PDF to ``destination``, scaled to fit A4.
 
-    Return False when the content cannot be read as a PDF.
+    The content comes from a portal, so it may be damaged or hostile. Return
+    False when it cannot be read as a PDF.
     """
     try:
-        page = PdfReader(io.BytesIO(content)).pages[0]
+        writer = PdfWriter()
+        page = writer.add_page(PdfReader(io.BytesIO(content)).pages[0])
         width = float(page.mediabox.width)
         height = float(page.mediabox.height)
         scale = min(A4_WIDTH / width, A4_HEIGHT / height)
@@ -166,8 +168,6 @@ def extract_first_page(content, destination):
         page.mediabox.lower_left = (0, 0)
         page.mediabox.upper_right = (A4_WIDTH, A4_HEIGHT)
 
-        writer = PdfWriter()
-        writer.add_page(page)
         output = io.BytesIO()
         writer.write(output)
     except Exception:

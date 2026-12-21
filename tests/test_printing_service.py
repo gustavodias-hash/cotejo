@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 
 from config.settings import ApplicationSettings
 from core.app_state import app_state
@@ -482,6 +482,41 @@ class FirstPageTests(unittest.TestCase):
                 with self.subTest(content=content):
                     self.assertFalse(extract_first_page(content, page))
             self.assertFalse(page.exists())
+
+    def test_malformed_content_cannot_hang_the_program(self):
+        """A comment with no line end was an endless loop (CVE-2023-36464)."""
+        document = b"%PDF-1.4\n"
+        positions = []
+        for number, body in enumerate(
+            (
+                b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /Resources << >> /Contents 4 0 R"
+                b" /MediaBox [0 0 595 842] >>",
+                b"<< /Length 9 >>\nstream\n% comment\nendstream",
+            ),
+            1,
+        ):
+            positions.append(b"%010d 00000 n \n" % len(document))
+            document += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+        document += b"xref\n0 5\n0000000000 65535 f \n%strailer\n%s%d\n%%%%EOF\n" % (
+            b"".join(positions),
+            b"<< /Root 1 0 R /Size 5 >>\nstartxref\n",
+            len(document),
+        )
+        code = (
+            "import sys; from services.printing_service import extract_first_page;"
+            "extract_first_page(sys.stdin.buffer.read(), sys.argv[1])"
+        )
+        with TemporaryDirectory() as directory:
+            # Another process, because a thread in a loop could not be stopped.
+            subprocess.run(
+                [sys.executable, "-c", code, str(Path(directory) / "pagina.pdf")],
+                cwd=Path(__file__).resolve().parents[1],
+                input=document,
+                timeout=30,
+                check=True,
+            )
 
     def test_file_name_cannot_leave_the_folder(self):
         self.assertEqual(pdf_file_name("../Cotação: FER 001"), "cotacao-fer-001.pdf")
