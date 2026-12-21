@@ -1,0 +1,44 @@
+{
+  "label": "Ferrajuba Suprimentos (demo)",
+  "description": "Simulated supplier with a POST search, tables and values in attributes.",
+  "limits": {
+    "requests_per_second": 25,
+    "max_attempts": 4,
+    "backoff_seconds": 0.5
+  },
+  "login": {
+    "path": "/entrar",
+    "username_field": "conta",
+    "password_field": "chave",
+    "failure_url_fragments": ["/entrar"],
+    "failure_text_fragments": ["acesso negado"]
+  },
+  "search": {
+    "term_field": "termo",
+    "fixed_fields": {"categoria": ""},
+    "repeatable": true,
+    "result": {"tag": "tr", "class": "product-row"},
+    "link": {"tag": "a", "class": "open-product", "value_attribute": "href"},
+    "ean": {"tag": "td", "class": "ean"},
+    "sku": {"tag": "td", "class": "sku"},
+    "description": {"tag": "a", "class": "open-product"},
+    "next_page": {"tag": "a", "class": "next-page", "value_attribute": "href"}
+  },
+  "details": {
+    "price": {"tag": "data", "class": "unit-price", "value_attribute": "value"},
+    "lead_time": {"tag": "data", "class": "lead-time", "value_attribute": "value"},
+    "contact": {"tag": "a", "class": "seller"},
+    "warehouse": {"tag": "tr", "class": "warehouse"},
+    "warehouse_name": {"tag": "td", "class": "warehouse-name"},
+    "warehouse_quantity": {
+      "tag": "data",
+      "class": "warehouse-stock",
+      "value_attribute": "value"
+    },
+    "decimal_separator": "."
+  },
+  "documents": {
+    "quote": [["/documentos/", "cotacao"]],
+    "datasheet": [["/documentos/", "ficha-tecnica"]]
+  }
+}

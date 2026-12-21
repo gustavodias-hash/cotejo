@@ -1,0 +1,40 @@
+{
+  "label": "Maruvira Distribuidora (demo)",
+  "description": "Simulated supplier with a GET search, cards and numbers in plain text.",
+  "limits": {
+    "requests_per_second": 20,
+    "max_attempts": 4,
+    "backoff_seconds": 0.5
+  },
+  "login": {
+    "path": "/signin",
+    "username_field": "email",
+    "password_field": "pass",
+    "failure_url_fragments": ["/signin"],
+    "failure_text_fragments": ["senha incorretos"]
+  },
+  "search": {
+    "path": "/shop",
+    "term_field": "q",
+    "fixed_fields": {"group": ""},
+    "result": {"tag": "article", "class": "card"},
+    "link": {"tag": "a", "attribute": "data-product", "value_attribute": "href"},
+    "ean": {"tag": "span", "class": "barcode"},
+    "sku": {"tag": "span", "class": "ref"},
+    "description": {"tag": "h3"},
+    "next_page": {"tag": "a", "class": "more", "value_attribute": "href"}
+  },
+  "details": {
+    "price": {"tag": "p", "class": "amount"},
+    "lead_time": {"tag": "p", "class": "delivery"},
+    "contact": {"tag": "span", "class": "sales-contact"},
+    "warehouse": {"tag": "li", "class": "depot"},
+    "warehouse_name": {"tag": "span", "class": "depot-name"},
+    "warehouse_quantity": {"tag": "b", "class": "depot-units"},
+    "decimal_separator": ","
+  },
+  "documents": {
+    "quote": [["/files/", "quote.pdf"]],
+    "datasheet": [["/files/", "datasheet.pdf"]]
+  }
+}
