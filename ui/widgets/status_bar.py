@@ -47,7 +47,7 @@ class StatusBar(QStatusBar):
                 + " · ".join(
                     link(
                         account.base_url,
-                        settings.connection(name).profile.label,
+                        settings.profile(name).label,
                         colors,
                     )
                     for name, account in settings.demo.accounts.items()

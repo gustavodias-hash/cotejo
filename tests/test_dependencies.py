@@ -15,6 +15,7 @@ REQUIREMENTS_DEV = PROJECT_ROOT / "requirements-dev.txt"
 DEV_DEPENDENCIES = {"pillow", "pyinstaller", "ruff"}
 
 DIRECT_DEPENDENCIES = {
+    "keyring",
     "odfpy",
     "openpyxl",
     "pandas",
@@ -30,6 +31,7 @@ MODULE_TO_PACKAGE = {
     "PIL": "pillow",
     "PySide6": "pyside6",
     "dotenv": "python-dotenv",
+    "keyring": "keyring",
     "openpyxl": "openpyxl",
     "pandas": "pandas",
     "pypdf": "pypdf",

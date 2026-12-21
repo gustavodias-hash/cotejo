@@ -8,6 +8,10 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
+import keyring
+import keyring.errors
+from keyring.backend import KeyringBackend
+
 from config.profile import load_profile
 from config.settings import Connection
 from core.activity_log import ActivityLog
@@ -59,6 +63,39 @@ def limited(connection, **limits):
         connection,
         profile=replace(profile, limits=replace(profile.limits, **limits)),
     )
+
+
+class FakeKeyring(KeyringBackend):
+    """A vault in memory; ``failure`` is raised by every change."""
+
+    priority = 5
+
+    def __init__(self):
+        super().__init__()
+        self.passwords = {}
+        self.failure = None
+
+    def get_password(self, service, username):
+        return self.passwords.get((service, username))
+
+    def set_password(self, service, username, password):
+        if self.failure is not None:
+            raise self.failure
+        self.passwords[service, username] = password
+
+    def delete_password(self, service, username):
+        if self.failure is not None:
+            raise self.failure
+        if self.passwords.pop((service, username), None) is None:
+            raise keyring.errors.PasswordDeleteError(service)
+
+
+def use_fake_vault(test):
+    """Replace the vault until the end of one test."""
+    fake = FakeKeyring()
+    test.addCleanup(keyring.set_keyring, keyring.get_keyring())
+    keyring.set_keyring(fake)
+    return fake
 
 
 class NetworkGuardMixin:

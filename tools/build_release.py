@@ -83,6 +83,9 @@ def run_pyinstaller():
     command += ["--icon", str(icon), "--version-file", str(version_file)]
     command += ["--distpath", str(DIST_DIRECTORY), "--workpath", str(BUILD_DIRECTORY)]
     command += ["--specpath", str(BUILD_DIRECTORY), "--collect-submodules", "odf"]
+    # keyring finds the vault of Windows through its metadata.
+    command += ["--collect-submodules", "keyring.backends"]
+    command += ["--copy-metadata", "keyring"]
     for directory in DATA_DIRECTORIES:
         source = APPLICATION_DIRECTORY / directory
         command += ["--add-data", f"{source}{os.pathsep}{directory}"]

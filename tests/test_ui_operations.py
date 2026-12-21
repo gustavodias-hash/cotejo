@@ -1,17 +1,22 @@
 """Screens working against both simulated portals, offscreen."""
 
+import os
+import shutil
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import keyring
+from keyring.backends.null import Keyring as NullKeyring
 from openpyxl import load_workbook
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 
+from config.profile import PROFILES_DIRECTORY
 from config.settings import ApplicationSettings
 from core.app_state import app_state
 from demo import spreadsheets
@@ -21,7 +26,7 @@ from operations.context import Outcome
 from operations.documents import DocumentsResult
 from services.history_service import CANCELLED, HistoryService
 from tests.qt_support import TIMEOUT_SECONDS, flush_deleted_widgets, wait_until
-from tests.support import NetworkGuardMixin
+from tests.support import NetworkGuardMixin, use_fake_vault
 from ui.application import MainWindow
 from ui.operation_runner import OperationRunner
 from ui.theme import LIGHT_COLORS, ThemeManager
@@ -350,6 +355,7 @@ class HistoryScreenTests(ScreenTestCase):
 
 class SettingsScreenTests(ScreenTestCase):
     def setUp(self):
+        self.vault = use_fake_vault(self)
         super().setUp()
         self.screen = self.open_page("settings")
 
@@ -381,6 +387,11 @@ class SettingsScreenTests(ScreenTestCase):
         self.assertEqual(reloaded.selected_profiles(), [SUPPLIER_B])
         limits = reloaded.connection(SUPPLIER_B).profile.limits
         self.assertEqual((limits.requests_per_second, limits.max_attempts), (2.5, 2))
+
+        # The demo mode leaves the vault alone, even with the option available.
+        self.assertEqual(self.vault.passwords, {})
+        self.assertFalse(second.remember.isEnabled())
+        self.assertIn("nenhuma senha é guardada", self.screen.password_note.text())
 
         lookup = self.open_page("lookup")
         self.assertFalse(lookup.supplier_boxes[SUPPLIER_A].isChecked())
@@ -414,6 +425,89 @@ class WithoutProfilesTests(ScreenTestCase):
         screen.save_button.click()
         documents = self.open_page("documents")
         self.assertIn("Impressora: Sintética", documents.destination.text())
+
+
+class PasswordVaultScreenTests(ScreenTestCase):
+    demo = False
+
+    def setUp(self):
+        profiles = tempfile.TemporaryDirectory()
+        self.addCleanup(profiles.cleanup)
+        source = PROFILES_DIRECTORY / f"{SUPPLIER_A}.json"
+        shutil.copy(source, Path(profiles.name, "atacado.json"))
+        environment = {
+            "COTEJO_ATACADO_URL": "https://portal.test",
+            "COTEJO_ATACADO_USERNAME": "compras",
+            "COTEJO_ATACADO_PASSWORD": "senha-do-env",
+        }
+        for change in (
+            patch("config.settings.PROFILES_DIRECTORY", Path(profiles.name)),
+            patch.dict(os.environ, environment),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+        self.vault = use_fake_vault(self)
+        super().setUp()
+
+    def open_settings(self):
+        screen = self.open_page("settings")
+        return screen, screen.rows[0]
+
+    def saved_password(self):
+        return self.vault.passwords.get(("Cotejo", "atacado"))
+
+    def test_password_is_remembered_only_when_asked(self):
+        screen, row = self.open_settings()
+        self.assertFalse(row.remember.isChecked())
+        self.assertFalse(row.forget_button.isVisible())
+        row.password.setText("senha-nova")
+        screen.save()
+        self.assertEqual(self.vault.passwords, {})
+
+        row.remember.setChecked(True)
+        screen.save()
+        self.assertEqual(self.saved_password(), "senha-nova")
+        self.assertTrue(row.forget_button.isVisible())
+        self.assertEqual(screen.message.text(), "Configurações salvas.")
+
+        row.remember.setChecked(False)
+        screen.save()
+        self.assertEqual(self.vault.passwords, {})
+        # The session still has what was typed.
+        account = self.settings.connection("atacado").account
+        self.assertEqual(account.password, "senha-nova")
+
+    def test_forget_button_removes_the_password_at_once(self):
+        screen, row = self.open_settings()
+        row.password.setText("senha-nova")
+        row.remember.setChecked(True)
+        screen.save()
+        row.forget_button.click()
+        self.assertEqual(self.vault.passwords, {})
+        self.assertFalse(row.remember.isChecked())
+        self.assertFalse(row.forget_button.isVisible())
+        self.assertIs(self.window.focusWidget(), row.password)
+        self.assertEqual(row.password.text(), "senha-do-env")
+        self.assertIn(".env", row.status.text())
+
+    def test_vault_failure_is_explained(self):
+        screen, row = self.open_settings()
+        self.vault.failure = OSError("senha-nova")
+        row.password.setText("senha-nova")
+        row.remember.setChecked(True)
+        screen.save()
+        self.assertIn("não pôde ser alterada", screen.message.text())
+        self.assertNotIn("senha-nova", screen.message.text())
+
+    def test_options_disappear_without_a_vault(self):
+        keyring.set_keyring(NullKeyring())
+        window = MainWindow(self.theme_manager)
+        self.addCleanup(window.deleteLater)
+        screen = window.pages["settings"]
+        row = screen.rows[0]
+        self.assertIsNone(row.remember.parent())
+        self.assertIsNone(row.forget_button.parent())
+        self.assertIn("arquivo .env", screen.password_note.text())
 
 
 class OperationRunnerTests(unittest.TestCase):

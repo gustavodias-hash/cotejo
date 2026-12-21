@@ -6,6 +6,7 @@ packaged program it also proves that no module or data file was left out.
 
 import importlib
 import os
+import sys
 import tempfile
 import traceback
 from pathlib import Path
@@ -45,10 +46,29 @@ def _check_program(directory):
     settings = app_state.settings
     portals = start_demo(settings, directory, latency=0)
     try:
+        _check_vault()
         _check_batch(settings, directory)
         _check_window(directory)
     finally:
         portals.stop()
+
+
+def _check_vault():
+    """Find the backend of Windows by itself, as the program does.
+
+    It only reads a name that does not exist: nothing is written in the vault.
+    """
+    if sys.platform != "win32":
+        return
+    import keyring
+
+    from config import vault
+
+    backend = type(keyring.get_keyring()).__name__
+    _require(backend == "WinVaultKeyring", f"Wrong vault: {backend}.")
+    _require(vault.is_available(), "The vault is not available.")
+    password = keyring.get_password("Cotejo smoke test", "smoke test")
+    _require(password is None, "The vault has an unexpected password.")
 
 
 def _check_batch(settings, directory):

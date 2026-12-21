@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 
 from dotenv import load_dotenv
 
+from config import vault
 from config.address import is_safe_address
 from config.paths import APPLICATION_DIRECTORY
 from config.preferences import PortalLimits, Preferences
@@ -146,15 +147,34 @@ class ApplicationSettings:
         """Keep typed credentials in memory until the program closes."""
         self._typed_accounts[profile_name] = (username, password)
 
-    def connection(self, profile_name):
-        profile = load_profile(profile_name, self.profiles_directory)
+    @property
+    def can_remember_passwords(self):
+        """The demo mode never touches the vault of the person who tries it."""
+        return self.demo is None and vault.is_available()
+
+    def remembers_password(self, profile_name):
+        return self.can_remember_passwords and bool(vault.read_password(profile_name))
+
+    def remember_password(self, profile_name, password):
+        if self.can_remember_passwords:
+            vault.save_password(profile_name, password)
+
+    def forget_password(self, profile_name):
+        """Drop the password from the vault and from the memory of this session."""
+        if self.can_remember_passwords:
+            vault.forget_password(profile_name)
+        username, _password = self._typed_accounts.get(profile_name, ("", ""))
+        self._typed_accounts[profile_name] = (username, "")
+
+    def profile(self, profile_name):
+        """Load a profile with the limits chosen in the settings screen."""
         limits = self.preferences.limits.get(profile_name, PortalLimits())
-        return Connection(
-            profile=profile.with_limits(
-                limits.requests_per_second, limits.max_attempts
-            ),
-            account=self._account(profile_name),
+        return load_profile(profile_name, self.profiles_directory).with_limits(
+            limits.requests_per_second, limits.max_attempts
         )
+
+    def connection(self, profile_name):
+        return Connection(self.profile(profile_name), self._account(profile_name))
 
     def ready_connections(self, profile_names):
         """Build the connections or explain what is missing in the first one."""
@@ -177,11 +197,16 @@ class ApplicationSettings:
         return connections
 
     def _account(self, profile_name):
+        """What was typed comes first, then the vault and, at last, the .env file."""
         if self.demo is not None:
             account = self.demo.accounts.get(profile_name, Account())
         else:
             account = account_from_environment(profile_name)
-        username, password = self._typed_accounts.get(
-            profile_name, (account.username, account.password)
+        username, password = self._typed_accounts.get(profile_name, ("", ""))
+        if not password and self.demo is None:
+            password = vault.read_password(profile_name)
+        return Account(
+            account.base_url,
+            username or account.username,
+            password or account.password,
         )
-        return Account(account.base_url, username, password)

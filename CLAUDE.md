@@ -21,7 +21,7 @@ python -m tools.build_release               # .zip, smoke test and SHA-256 in di
 
 - `main.py`: entry point of the interface.
 - `cotejo/`: headless mode; never imports PySide6.
-- `config/`: `paths.py` (folder of the project or of the `.exe`), `settings.py` (environment), `preferences.py` (choices saved by the settings screen) and `profile.py` (loads and validates `profiles/<name>.json`).
+- `config/`: `paths.py` (folder of the project or of the `.exe`), `address.py` (safe portal addresses), `vault.py` (password vault), `settings.py` (environment), `preferences.py` (choices saved by the settings screen) and `profile.py` (loads and validates `profiles/<name>.json`).
 - `core/`: batch engine, activity log and the rules for EAN-13, comparison, replenishment and changes.
 - `operations/`: jobs shared by the screens and the headless mode; no Qt.
 - `services/`: HTTP client with rate limit and retries, HTML parser, portal steps, item reader, result workbook, run history and printing.
@@ -37,7 +37,8 @@ python -m tools.build_release               # .zip, smoke test and SHA-256 in di
 - Portal paths, field names and selectors belong in the profile, never in the code.
 - Commit only the `profiles/demo-supplier-*.json` profiles. Other profiles, `.env` and `output/` stay local.
 - A POST is repeated only if the portal refused it before processing or if the profile marks the search as `repeatable`.
-- Passwords are never saved or logged.
+- Passwords go only to the vault of the system (`config/vault.py`), never to a file, a log or a message. Tests use a fake vault.
+- Portal addresses use `https`; `http` is only for `127.0.0.1` and `localhost`. Everything that comes from a portal or from a spreadsheet has a size limit.
 - Use only synthetic data: invented suppliers and products, EANs with the internal-use prefixes 200 to 299 and phones in the `(00) 90000-0000` format. Generated PDFs and spreadsheets carry the "DADOS FICTÍCIOS" notice.
 - The simulated portals use only the standard library and listen only on `127.0.0.1`.
 - Tests never reach the network or a real printer and never open a window (`QT_QPA_PLATFORM=offscreen`).

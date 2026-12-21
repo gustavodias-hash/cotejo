@@ -93,7 +93,7 @@ class DocumentsScreen(OperationPage):
         self.supplier_box.clear()
         for name in settings.available_profiles():
             try:
-                self.supplier_box.addItem(settings.connection(name).profile.label, name)
+                self.supplier_box.addItem(settings.profile(name).label, name)
             except ProfileError:
                 continue
         position = self.supplier_box.findData(current)

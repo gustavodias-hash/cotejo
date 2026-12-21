@@ -39,6 +39,8 @@ class ReleaseTests(unittest.TestCase):
             "QT_QPA_PLATFORM": "offscreen",
             "PYTHON_DOTENV_DISABLED": "1",
         }
+        # The program must find the vault of the system, which it only reads.
+        environment.pop("PYTHON_KEYRING_BACKEND")
         result = subprocess.run(
             [sys.executable, "main.py", "--smoke-test"],
             cwd=PROJECT_ROOT,

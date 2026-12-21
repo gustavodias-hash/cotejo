@@ -94,7 +94,7 @@ class LookupScreen(OperationPage):
         selected = settings.selected_profiles()
         for name in settings.available_profiles():
             try:
-                text = settings.connection(name).profile.label
+                text = settings.profile(name).label
             except ProfileError:
                 continue
             box = QCheckBox(text)

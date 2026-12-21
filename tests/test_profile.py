@@ -176,9 +176,9 @@ class SettingsTests(unittest.TestCase):
     def test_missing_values_are_explained(self):
         with self.assertRaisesRegex(ProfileError, "COTEJO_OUTRO_URL"):
             self.settings.ready_connections(["outro"])
-        self.settings.set_credentials("atacado", "compras", "")
-        with self.assertRaisesRegex(ProfileError, "senha do perfil atacado"):
-            self.settings.ready_connections(["atacado"])
+        with patch.dict(os.environ, {"COTEJO_ATACADO_PASSWORD": ""}):
+            with self.assertRaisesRegex(ProfileError, "senha do perfil atacado"):
+                self.settings.ready_connections(["atacado"])
         with self.assertRaisesRegex(ProfileError, "Nenhum perfil"):
             self.settings.ready_connections([])
 

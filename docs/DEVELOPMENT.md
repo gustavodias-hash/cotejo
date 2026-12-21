@@ -37,13 +37,32 @@ Copy `.env.example` to `.env`, beside `main.py` or `Cotejo.exe`. Every value is 
 
 | Variable | Value |
 |---|---|
-| `COTEJO_<PROFILE>_URL` | Address of the portal |
-| `COTEJO_<PROFILE>_USERNAME`, `COTEJO_<PROFILE>_PASSWORD` | Account. The settings screen also accepts it, but only until the program closes |
+| `COTEJO_<PROFILE>_URL` | Address of the portal, with `https://`. `http://` is accepted only for `127.0.0.1` and `localhost` |
+| `COTEJO_<PROFILE>_USERNAME` | Account of the portal |
+| `COTEJO_<PROFILE>_PASSWORD` | Password in plain text. Leave it empty and use the [password vault](#passwords) |
 | `COTEJO_DEMO` | `1` to always start in demo mode |
 | `COTEJO_DATA_DIR` | Folder of the run history and of the saved settings |
 | `SUMATRA_PATH` | Full path of `SumatraPDF.exe`, if it is not found automatically |
 
 `<PROFILE>` is the name of the file in `profiles/` without `.json`, in capital letters and with `_` in place of `-`. The sections of that file are in [Create a portal profile](#create-a-portal-profile).
+
+### Passwords
+
+Save the password in the vault of the system: in the settings screen, type it, check "Lembrar senha neste computador" and save. On Windows it goes to the Credential Manager, under the name `Cotejo`, and never to a file of the program. "Esquecer senha" removes it.
+
+`.env` also accepts a password, but keeps it in plain text: anyone who can read the file can read the password. Use it only where there is no vault, such as a Linux server without a desktop, where the option does not appear.
+
+The program uses the password typed in this session, then the one in the vault and, at last, the one in `.env`. The headless mode follows the same order, so a scheduled task must run with the same Windows account that saved the password. The demo mode never touches the vault.
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Page of a portal | 5 MB, after decompression |
+| PDF of a portal | 25 MB |
+| Input spreadsheet | 20 MB, 200 MB after decompression and 100,000 rows |
+
+A redirect from `https` to `http` is refused. These values are in `services/portal_http_client.py` and `services/spreadsheet_guard.py`.
 
 ### Headless options
 
@@ -144,7 +163,7 @@ A profile describes the pages of one portal, so a new supplier needs no new code
 
 3. An element is described by `tag` and, if needed, `class` and `attribute`. The value comes from the text or, with `value_attribute`, from that attribute.
 4. Set `search.repeatable` to `true` only if repeating the search changes nothing in the portal. Without it, a POST that may have been processed is never sent again.
-5. In `.env`, set `COTEJO_<NAME>_URL`, `COTEJO_<NAME>_USERNAME` and `COTEJO_<NAME>_PASSWORD`, with the name in capital letters and `_` in place of `-`.
-6. Open the app, check the access in the settings screen and search one known item before running a batch.
+5. In `.env`, set `COTEJO_<NAME>_URL` and `COTEJO_<NAME>_USERNAME`, with the name in capital letters and `_` in place of `-`.
+6. Open the app, type the password in the settings screen, check the access and search one known item before running a batch.
 
 A field with a wrong name or type is reported when the profile is loaded. The rules are in [config/profile.py](../config/profile.py), with examples in `tests/test_profile.py`. Git ignores new profiles: they stay on your computer.

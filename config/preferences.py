@@ -1,6 +1,6 @@
 """Choices made in the settings screen, also read by the headless mode.
 
-They live in a JSON file next to the run history. Passwords are never saved.
+They live in a JSON file next to the run history. Passwords never go to it.
 """
 
 import json
