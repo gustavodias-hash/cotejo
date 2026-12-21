@@ -181,7 +181,7 @@ class LookupResult(QWidget):
         """Explain why there is no result; items already shown stay."""
         table = self.tables.currentWidget()
         table.set_placeholder(text, tone)
-        if table.rowCount():
+        if table.row_count:
             role = "error" if tone == "danger" else "neutral"
             set_message(self.summary, escape(text), role)
 

@@ -2,10 +2,9 @@
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QRect, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget
-from PySide6.QtWidgets import QTableWidgetItem as Item
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from ui.theme import CONTROL, SPACE, mono_font
 
@@ -44,12 +43,76 @@ class Cell:
     tone: str = ""
 
 
-class DataTable(QTableWidget):
-    def __init__(self, columns, theme_manager, name, placeholder=""):
-        super().__init__(0, len(columns))
+class _Rows(QAbstractTableModel):
+    """Answer only for the cells on the screen, so a long batch stays light."""
+
+    def __init__(self, columns, theme_manager, parent):
+        super().__init__(parent)
         self.columns = columns
         self.theme_manager = theme_manager
-        self._cells = []
+        self.rows = []
+        self._mono_font = mono_font()
+
+    def rowCount(self, parent=QModelIndex()):  # noqa: N802 - Qt contract
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent=QModelIndex()):  # noqa: N802 - Qt contract
+        return 0 if parent.isValid() else len(self.columns)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        column = self.columns[index.column()]
+        cell = self.rows[index.row()][index.column()]
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return cell.text
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return column.alignment
+        if role == Qt.ItemDataRole.FontRole and column.mono:
+            return self._mono_font
+        if role == Qt.ItemDataRole.ForegroundRole and cell.tone:
+            return QColor(self.theme_manager.colors[cell.tone])
+        return None
+
+    def headerData(  # noqa: N802 - Qt contract
+        self, section, orientation, role=Qt.ItemDataRole.DisplayRole
+    ):
+        if orientation != Qt.Orientation.Horizontal:
+            return None
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self.columns[section].title
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return self.columns[section].alignment
+        return None
+
+    def replace(self, rows):
+        self.beginResetModel()
+        self.rows = rows
+        self.endResetModel()
+
+    def append(self, row):
+        position = len(self.rows)
+        self.beginInsertRows(QModelIndex(), position, position)
+        self.rows.append(row)
+        self.endInsertRows()
+
+
+def _as_cells(values):
+    return [v if isinstance(v, Cell) else Cell(str(v)) for v in values]
+
+
+class DataTable(QTableView):
+    selection_changed = Signal()
+
+    def __init__(self, columns, theme_manager, name, placeholder=""):
+        super().__init__()
+        self.columns = columns
+        self.theme_manager = theme_manager
+        self._rows = _Rows(columns, theme_manager, self)
+        self.setModel(self._rows)
+        self.selectionModel().selectionChanged.connect(
+            lambda *_ranges: self.selection_changed.emit()
+        )
         self.setAccessibleName(name)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -64,7 +127,8 @@ class DataTable(QTableWidget):
         self.verticalHeader().setDefaultSectionSize(CONTROL["row"])
         self._prepare_header()
         self.set_placeholder(placeholder)
-        theme_manager.changed.connect(self.refresh_theme)
+        # The colors are read again at each painting.
+        theme_manager.changed.connect(self.viewport().update)
 
     def _prepare_header(self):
         header = self.horizontalHeader()
@@ -72,9 +136,6 @@ class DataTable(QTableWidget):
         header.setMinimumSectionSize(48)
         mono, plain = QFontMetrics(mono_font()), self.fontMetrics()
         for index, column in enumerate(self.columns):
-            title = Item(column.title)
-            title.setTextAlignment(column.alignment)
-            self.setHorizontalHeaderItem(index, title)
             if not column.sample:
                 header.setSectionResizeMode(index, QHeaderView.ResizeMode.Stretch)
                 continue
@@ -85,30 +146,19 @@ class DataTable(QTableWidget):
             )
             self.setColumnWidth(index, width + 2 * SPACE["inner"] + 2)
 
+    @property
+    def row_count(self):
+        return self._rows.rowCount()
+
     def set_rows(self, rows):
         """Replace the content; each value is a text or a :class:`Cell`."""
-        self.clearSelection()
-        self.setRowCount(0)
-        self._cells = []
-        for row in rows:
-            self.append_row(row)
+        self._rows.replace([_as_cells(row) for row in rows])
 
     def append_row(self, values):
-        cells = [v if isinstance(v, Cell) else Cell(str(v)) for v in values]
-        row = self.rowCount()
-        self.insertRow(row)
-        self._cells.append(cells)
-        for index, (column, cell) in enumerate(zip(self.columns, cells)):
-            item = Item(cell.text)
-            item.setToolTip(cell.text)
-            item.setTextAlignment(column.alignment)
-            if column.mono:
-                item.setFont(mono_font())
-            self.setItem(row, index, item)
-            self._paint(item, cell)
+        self._rows.append(_as_cells(values))
 
     def texts(self):
-        return [[cell.text for cell in row] for row in self._cells]
+        return [[cell.text for cell in row] for row in self._rows.rows]
 
     def set_placeholder(self, text, tone="text_secondary"):
         """Say what is missing in the middle of an empty table."""
@@ -117,14 +167,9 @@ class DataTable(QTableWidget):
         self.setAccessibleDescription(text)
         self.viewport().update()
 
-    def refresh_theme(self):
-        for row, cells in enumerate(self._cells):
-            for column, cell in enumerate(cells):
-                self._paint(self.item(row, column), cell)
-
     def paintEvent(self, event):  # noqa: N802 - Qt contract
         super().paintEvent(event)
-        if self.rowCount() or not self.placeholder:
+        if self.row_count or not self.placeholder:
             return
         area = self.viewport().rect()
         width = min(PLACEHOLDER_WIDTH, area.width() - 2 * SPACE["md"])
@@ -137,7 +182,3 @@ class DataTable(QTableWidget):
             self.placeholder,
         )
         painter.end()
-
-    def _paint(self, item, cell):
-        if cell.tone:
-            item.setForeground(QColor(self.theme_manager.colors[cell.tone]))

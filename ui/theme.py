@@ -235,18 +235,18 @@ def stylesheet(theme=Theme.LIGHT):
     }}
     QFrame#dropzone QLabel:disabled {{ color: {c["disabled"]}; }}
 
-    QTableWidget {{
+    QTableView {{
         background: {c["surface"]}; border: 1px solid {c["surface"]};
         selection-background-color: {c["primary_soft"]};
         selection-color: {c["text_primary"]};
     }}
-    QTableWidget::item {{
+    QTableView::item {{
         padding: 0 9px; border-bottom: 1px solid {c["surface_alt"]};
     }}
-    QTableWidget::item:hover, QTableWidget::item:focus {{
+    QTableView::item:hover, QTableView::item:focus {{
         background: {c["surface"]};
     }}
-    QTableWidget::item:selected {{
+    QTableView::item:selected {{
         background: {c["primary_soft"]}; color: {c["text_primary"]};
     }}
     QHeaderView, QHeaderView::section {{
@@ -266,7 +266,7 @@ def stylesheet(theme=Theme.LIGHT):
         selection-background-color: {c["primary"]};
         selection-color: {c["on_primary"]};
     }}
-    QTableWidget:focus {{ border: 1px solid {c["primary"]}; }}
+    QTableView:focus {{ border: 1px solid {c["primary"]}; }}
     QPlainTextEdit#console:focus {{ border: 1px solid {c["primary"]}; }}
 
     QProgressBar {{

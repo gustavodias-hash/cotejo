@@ -237,12 +237,15 @@ class QtUiTests(unittest.TestCase):
         table = self.keep(DataTable(columns, self.theme_manager, "Itens", "Vazia"))
         self.assertEqual(table.accessibleDescription(), "Vazia")
         table.set_rows([("Caneta", Cell("0", "danger"))])
-        cell = table.item(0, 1)
-        self.assertEqual(cell.foreground().color(), QColor(LIGHT_COLORS["danger"]))
+        cell = table.model().index(0, 1)
+        color, role = Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole
+        self.assertEqual(cell.data(color), QColor(LIGHT_COLORS["danger"]))
         self.theme_manager.set_theme(Theme.DARK)
-        self.assertEqual(cell.foreground().color(), QColor(DARK_COLORS["danger"]))
-        self.assertTrue(cell.textAlignment() & Qt.AlignmentFlag.AlignRight)
-        self.assertNotEqual(cell.font().family(), table.font().family())
+        self.assertEqual(cell.data(color), QColor(DARK_COLORS["danger"]))
+        self.assertTrue(cell.data(role.TextAlignmentRole) & Qt.AlignmentFlag.AlignRight)
+        self.assertNotEqual(cell.data(role.FontRole).family(), table.font().family())
+        self.assertIsNone(table.model().index(0, 0).data(role.FontRole))
+        self.assertEqual(cell.data(role.ToolTipRole), "0")
         self.assertEqual(table.editTriggers(), table.EditTrigger.NoEditTriggers)
 
     def drop(self, selector, *paths):

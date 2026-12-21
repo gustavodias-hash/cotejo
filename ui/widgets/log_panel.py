@@ -79,13 +79,12 @@ class LogPanel(QWidget):
 
     def append(self, entry):
         self.entries.append(entry)
-        self._show_entry(entry)
+        self._show_entries((entry,))
         self._refresh_buttons()
 
     def refresh(self):
         self.editor.clear()
-        for entry in self.entries:
-            self._show_entry(entry)
+        self._show_entries(self.entries)
         self._refresh_buttons()
 
     def export(self):
@@ -101,22 +100,28 @@ class LogPanel(QWidget):
             return
         self.notice.setText("Registro exportado.")
 
-    def _show_entry(self, entry):
+    def _show_entries(self, entries):
+        """Write all of them as one edit: the layout is calculated only once."""
         _text, levels = FILTERS[self.filter.currentIndex()]
-        if entry.level not in levels:
-            return
+        styles = {}
+        for token in ("text_primary", *LEVEL_COLORS.values()):
+            styles[token] = QTextCharFormat()
+            styles[token].setForeground(QColor(self.theme_manager.colors[token]))
         cursor = QTextCursor(self.editor.document())
         cursor.movePosition(QTextCursor.MoveOperation.End)
-        if not self.editor.document().isEmpty():
-            cursor.insertBlock()
-        for text, token in (
-            (f"{entry.time:%H:%M:%S}  ", "text_secondary"),
-            (f"{entry.level.value:<{LEVEL_WIDTH}}  ", LEVEL_COLORS[entry.level]),
-            (entry.message, "text_primary"),
-        ):
-            style = QTextCharFormat()
-            style.setForeground(QColor(self.theme_manager.colors[token]))
-            cursor.insertText(text, style)
+        first = self.editor.document().isEmpty()
+        cursor.beginEditBlock()
+        for entry in entries:
+            if entry.level not in levels:
+                continue
+            if not first:
+                cursor.insertBlock()
+            first = False
+            level = f"{entry.level.value:<{LEVEL_WIDTH}}  "
+            cursor.insertText(f"{entry.time:%H:%M:%S}  ", styles["text_secondary"])
+            cursor.insertText(level, styles[LEVEL_COLORS[entry.level]])
+            cursor.insertText(entry.message, styles["text_primary"])
+        cursor.endEditBlock()
         bar = self.editor.verticalScrollBar()
         bar.setValue(bar.maximum())
 

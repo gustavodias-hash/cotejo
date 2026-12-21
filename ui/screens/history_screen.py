@@ -106,7 +106,7 @@ class HistoryScreen(Page):
         self.runs_table = DataTable(
             RUN_COLUMNS, theme_manager, "Execuções salvas", NO_RUNS
         )
-        self.runs_table.itemSelectionChanged.connect(self.show_selected)
+        self.runs_table.selection_changed.connect(self.show_selected)
         self.runs_table.doubleClicked.connect(self.open_workbook)
         self.changes_table = DataTable(
             CHANGE_COLUMNS, theme_manager, "Mudanças da execução selecionada"
