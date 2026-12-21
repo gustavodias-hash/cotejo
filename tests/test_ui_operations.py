@@ -96,7 +96,7 @@ class ScreenTestCase(NetworkGuardMixin, unittest.TestCase):
 
     def finish(self, screen):
         wait_until(lambda: not screen.runner.busy)
-        return screen.log_panel.editor.toPlainText()
+        return screen.log_panel.text()
 
 
 class LookupScreenTests(ScreenTestCase):
@@ -256,7 +256,7 @@ class LookupScreenTests(ScreenTestCase):
         self.screen.log.error("falhou")
         for index, expected in ((0, 3), (1, 2), (2, 1)):
             panel.filter.setCurrentIndex(index)
-            lines = panel.editor.toPlainText().splitlines()
+            lines = panel.text().splitlines()
             self.assertEqual(len(lines), expected)
         target = self.directory / "registro.csv"
         self.choose("getSaveFileName", (str(target), ""))
@@ -264,7 +264,7 @@ class LookupScreenTests(ScreenTestCase):
         # The file has every level, whatever the filter shows.
         self.assertEqual(len(target.read_text("utf-8-sig").splitlines()), 4)
         panel.clear_button.click()
-        self.assertEqual(panel.editor.toPlainText(), "")
+        self.assertEqual(panel.text(), "")
         self.assertFalse(panel.clear_button.isEnabled())
 
 

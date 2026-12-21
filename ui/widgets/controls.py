@@ -1,5 +1,6 @@
 """Small builders shared by the screens."""
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QPushButton,
@@ -41,3 +42,16 @@ def chain_focus(widgets):
     widgets = list(widgets)
     for first, second in zip(widgets, widgets[1:]):
         QWidget.setTabOrder(first, second)
+
+
+def group_updates(parent, show):
+    """Return a timer that shows in one step what arrives in a tenth of a second.
+
+    The delay is not noticed, and a fast batch does not paint the window at every
+    item. Start it only when it is not active.
+    """
+    timer = QTimer(parent)
+    timer.setSingleShot(True)
+    timer.setInterval(100)
+    timer.timeout.connect(show)
+    return timer

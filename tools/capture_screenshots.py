@@ -58,7 +58,7 @@ def finish(screen, each_step=lambda: pause(50)):
             raise TimeoutError("The demo operation did not finish.")
         each_step()
     if any(entry.level == LogLevel.ERROR for entry in screen.log_panel.entries):
-        raise RuntimeError(screen.log_panel.editor.toPlainText())
+        raise RuntimeError(screen.log_panel.text())
 
 
 def choose(screen, sample):

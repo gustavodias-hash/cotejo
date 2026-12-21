@@ -158,7 +158,6 @@ class LookupResult(QWidget):
         """Show an item as soon as every supplier answers."""
         if self.shows_batch:
             self.items_table.append_row(item_row(result))
-            self.items_table.scrollToBottom()
 
     def show_item(self, result):
         found = next(offer for offer in result.offers if offer.found)

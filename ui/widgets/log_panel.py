@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 
 from core.activity_log import LogLevel, export_log
 from ui.theme import SPACE, label, mono_font
-from ui.widgets.controls import action_button, chain_focus, combobox
+from ui.widgets.controls import action_button, chain_focus, combobox, group_updates
 
 LEVEL_COLORS = {
     LogLevel.INFO: "text_secondary",
@@ -34,6 +34,8 @@ class LogPanel(QWidget):
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.entries = []
+        self._waiting = []
+        self._timer = group_updates(self, self.show_waiting)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -79,10 +81,22 @@ class LogPanel(QWidget):
 
     def append(self, entry):
         self.entries.append(entry)
-        self._show_entries((entry,))
-        self._refresh_buttons()
+        self._waiting.append(entry)
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def show_waiting(self):
+        if self._waiting:
+            self._show_entries(self._waiting)
+            self._waiting.clear()
+            self._refresh_buttons()
+
+    def text(self):
+        self.show_waiting()
+        return self.editor.toPlainText()
 
     def refresh(self):
+        self._waiting.clear()
         self.editor.clear()
         self._show_entries(self.entries)
         self._refresh_buttons()

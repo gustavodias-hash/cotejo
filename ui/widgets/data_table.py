@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from ui.theme import CONTROL, SPACE, mono_font
+from ui.widgets.controls import group_updates
 
 PLACEHOLDER_WIDTH = 440
 
@@ -51,7 +52,15 @@ class _Rows(QAbstractTableModel):
         self.columns = columns
         self.theme_manager = theme_manager
         self.rows = []
-        self._mono_font = mono_font()
+        # Ready to use, because each painting asks for them hundreds of times.
+        font = mono_font()
+        self._styles = [
+            {
+                Qt.ItemDataRole.TextAlignmentRole: column.alignment,
+                Qt.ItemDataRole.FontRole: font if column.mono else None,
+            }
+            for column in columns
+        ]
 
     def rowCount(self, parent=QModelIndex()):  # noqa: N802 - Qt contract
         return 0 if parent.isValid() else len(self.rows)
@@ -62,14 +71,12 @@ class _Rows(QAbstractTableModel):
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
-        column = self.columns[index.column()]
-        cell = self.rows[index.row()][index.column()]
+        column = index.column()
+        if role in self._styles[column]:
+            return self._styles[column][role]
+        cell = self.rows[index.row()][column]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             return cell.text
-        if role == Qt.ItemDataRole.TextAlignmentRole:
-            return column.alignment
-        if role == Qt.ItemDataRole.FontRole and column.mono:
-            return self._mono_font
         if role == Qt.ItemDataRole.ForegroundRole and cell.tone:
             return QColor(self.theme_manager.colors[cell.tone])
         return None
@@ -90,10 +97,10 @@ class _Rows(QAbstractTableModel):
         self.rows = rows
         self.endResetModel()
 
-    def append(self, row):
-        position = len(self.rows)
-        self.beginInsertRows(QModelIndex(), position, position)
-        self.rows.append(row)
+    def extend(self, rows):
+        first = len(self.rows)
+        self.beginInsertRows(QModelIndex(), first, first + len(rows) - 1)
+        self.rows.extend(rows)
         self.endInsertRows()
 
 
@@ -109,6 +116,8 @@ class DataTable(QTableView):
         self.columns = columns
         self.theme_manager = theme_manager
         self._rows = _Rows(columns, theme_manager, self)
+        self._waiting = []
+        self._timer = group_updates(self, self.show_waiting)
         self.setModel(self._rows)
         self.selectionModel().selectionChanged.connect(
             lambda *_ranges: self.selection_changed.emit()
@@ -148,16 +157,27 @@ class DataTable(QTableView):
 
     @property
     def row_count(self):
-        return self._rows.rowCount()
+        return len(self._rows.rows) + len(self._waiting)
 
     def set_rows(self, rows):
         """Replace the content; each value is a text or a :class:`Cell`."""
+        self._waiting.clear()
         self._rows.replace([_as_cells(row) for row in rows])
 
     def append_row(self, values):
-        self._rows.append(_as_cells(values))
+        """Add a row to the end, which stays visible."""
+        self._waiting.append(_as_cells(values))
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def show_waiting(self):
+        if self._waiting:
+            self._rows.extend(self._waiting)
+            self._waiting.clear()
+            self.scrollToBottom()
 
     def texts(self):
+        self.show_waiting()
         return [[cell.text for cell in row] for row in self._rows.rows]
 
     def set_placeholder(self, text, tone="text_secondary"):
