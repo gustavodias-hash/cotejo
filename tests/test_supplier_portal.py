@@ -120,6 +120,54 @@ class SupplierPoolTests(PortalTestCase):
             [OfferStatus.FOUND, OfferStatus.NOT_FOUND],
         )
 
+    def test_suppliers_are_queried_at_the_same_time_each_in_one_thread(self):
+        pool = self.pool()
+        # Every call waits for the other supplier, so taking turns would time out.
+        together = threading.Barrier(2, timeout=10)
+        threads = {service.label: set() for service in pool.services}
+        for service in pool.services:
+            for name in ("start", "find_offer"):
+                original = getattr(service, name)
+
+                def meet(*arguments, service=service, original=original):
+                    together.wait()
+                    threads[service.label].add(threading.get_ident())
+                    return original(*arguments)
+
+                setattr(service, name, meet)
+        pool.start()
+        for product in PRODUCTS[21:24]:
+            offers = pool.find_offers(Item(ean=product.ean))
+            self.assertEqual([o.supplier for o in offers], [SUPPLIER_A, SUPPLIER_B])
+        first, second = threads.values()
+        self.assertEqual((len(first), len(second)), (1, 1))
+        self.assertNotEqual(first, second)
+
+    def test_each_supplier_keeps_its_own_request_limit(self):
+        connections = [
+            self.connection(SUPPLIER_A, requests_per_second=20),
+            self.connection(SUPPLIER_B, requests_per_second=40),
+        ]
+        pool = SupplierPool(connections, self.log)
+        self.addCleanup(pool.close)
+        pool.start()
+        for product in PRODUCTS[21:24]:
+            pool.find_offers(Item(ean=product.ean))
+        for name, rate in ((SUPPLIER_A, 20), (SUPPLIER_B, 40)):
+            times = [request.time for request in self.portals[name].received]
+            minimum = (len(times) - 1) / rate
+            self.assertGreaterEqual(times[-1] - times[0], minimum - 0.04, name)
+
+    def test_slow_supplier_does_not_change_the_order(self):
+        pool = self.pool()
+        pool.start()
+        self.portals[SUPPLIER_A].fail_next(
+            "POST", "/catalogo", status=503, delay=0.2, times=2
+        )
+        offers = pool.find_offers(Item(ean=OTHER.ean))
+        self.assertEqual([o.supplier for o in offers], [SUPPLIER_A, SUPPLIER_B])
+        self.assertTrue(all(offer.found for offer in offers))
+
     def test_supplier_that_refuses_the_login_is_left_out(self):
         self.portals[SUPPLIER_B].fail_next("POST", "/signin", status=500)
         pool = self.pool()
@@ -154,6 +202,34 @@ class SupplierPoolTests(PortalTestCase):
         self.portals[SUPPLIER_B].fail_next("POST", "/signin", status=500)
         with self.assertRaises(SuppliersUnavailableError):
             self.pool().start()
+
+    def test_cancellation_stops_every_supplier_before_the_next_step(self):
+        cancel = threading.Event()
+        pool = self.pool(cancel)
+        pool.start()
+        for service in pool.services:
+            # The stop arrives between the search and the page of the product.
+            original = service.find_product
+
+            def stop_after(item, original=original):
+                match = original(item)
+                cancel.set()
+                return match
+
+            service.find_product = stop_after
+        with self.assertRaises(PortalCancelledError):
+            pool.find_offers(Item(ean=OTHER.ean))
+        paths = {
+            request.path
+            for name in (SUPPLIER_A, SUPPLIER_B)
+            for request in self.portals[name].received
+        }
+        pages = {f"/catalogo/{OTHER.number}", f"/shop/{OTHER.sku.lower()}"}
+        self.assertEqual(paths & pages, set())
+
+        pool.close()
+        running = {thread.name for thread in threading.enumerate()}
+        self.assertEqual(running & {f"{SUPPLIER_A}_0", f"{SUPPLIER_B}_0"}, set())
 
     def test_cancellation_passes_through(self):
         cancel = threading.Event()

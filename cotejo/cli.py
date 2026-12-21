@@ -132,4 +132,5 @@ def _run_until_done(context, request) -> Outcome:
 
 
 def _print_entry(entry: LogEntry):
-    print(entry, flush=True)
+    # One write per line: the suppliers answer in different threads.
+    print(f"{entry}\n", end="", flush=True)
