@@ -1,0 +1,41 @@
+[project]
+name = "cotejo"
+version = "1.0.0"
+description = "Desktop app that looks up stock, price and lead time on supplier portals without an API."
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Gustavo Abreu Dias" }]
+# The exact pins stay in requirements.txt and requirements-dev.txt.
+
+[project.urls]
+Repository = "https://github.com/gustavodias-hash/cotejo"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+extend-exclude = [
+    ".git",
+    ".venv",
+    "venv",
+    "build",
+    "dist",
+    "output",
+]
+
+[tool.ruff.lint]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "W",
+    "I",
+    "N",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
