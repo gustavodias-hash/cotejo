@@ -1,0 +1,150 @@
+# Development
+
+## Environment
+
+You need Git and Python 3.14, the version that CI validates.
+
+```bash
+git clone https://github.com/gustavodias-hash/cotejo.git
+cd cotejo
+python -m venv .venv
+```
+
+Activate it with `.venv\Scripts\activate` on Windows or `source .venv/bin/activate` elsewhere. On Linux without a desktop, Qt also needs the system libraries listed in [tests.yml](../.github/workflows/tests.yml).
+
+## Project structure
+
+```text
+main.py       interface entry point
+cotejo/       headless mode
+config/       settings, preferences and portal profiles
+core/         batch engine, EAN-13, comparison, replenishment and changes
+operations/   jobs shared by the interface and the headless mode
+portals/      steps of each portal for one item
+services/     HTTP client, parser, spreadsheets, history and printing
+ui/           PySide6 screens and widgets
+demo/         simulated portals, fictional data and sample spreadsheets
+profiles/     portal descriptions in JSON
+tests/        unit, interface and end-to-end tests
+tools/        release build, screenshots and social preview
+```
+
+The screens and the headless mode call the same functions of `operations/`, which report through a context and know nothing about Qt.
+
+## Configuration
+
+Copy `.env.example` to `.env`, beside `main.py` or `Cotejo.exe`. Every value is optional in the demo mode.
+
+| Variable | Value |
+|---|---|
+| `COTEJO_<PROFILE>_URL` | Address of the portal |
+| `COTEJO_<PROFILE>_USERNAME`, `COTEJO_<PROFILE>_PASSWORD` | Account. The settings screen also accepts it, but only until the program closes |
+| `COTEJO_DEMO` | `1` to always start in demo mode |
+| `COTEJO_DATA_DIR` | Folder of the run history and of the saved settings |
+| `SUMATRA_PATH` | Full path of `SumatraPDF.exe`, if it is not found automatically |
+
+`<PROFILE>` is the name of the file in `profiles/` without `.json`, in capital letters and with `_` in place of `-`. The sections of that file are in [Create a portal profile](#create-a-portal-profile).
+
+### Headless options
+
+| Option | Effect |
+|---|---|
+| `--input`, `--output` | Spreadsheet of items and workbook to write |
+| `--profiles` | Names of the profiles, separated by commas. Without it, the choice saved in the settings screen is used |
+| `--log` | Exports the log to a `.csv` or `.txt` file |
+| `--demo` | Uses the simulated portals |
+
+Ctrl+C stops the batch after the current step and saves the partial result. If the output file is open in another program, the result goes to a new file with the date and time in its name. In the Windows Task Scheduler, start `.venv\Scripts\python.exe` with these arguments and set "Start in" to the project folder.
+
+## Dependencies
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pip check
+```
+
+- `requirements.txt` has what the program imports.
+- `requirements-dev.txt` adds Ruff, PyInstaller and Pillow, which only the tools use.
+
+Every requirement has an exact version. After changing one, run `tests/test_dependencies.py`, which compares the files with the imports of the code.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+The tests are offline. The interface runs with Qt's `offscreen` platform, so no window appears; set `QT_QPA_PLATFORM=offscreen` to be sure of it in your own checks too. The end-to-end tests start the simulated portals on `127.0.0.1` and refuse any other address. Nothing is sent to a printer.
+
+To run a single file, use its module name:
+
+```bash
+python -m unittest tests.test_profile
+```
+
+## Checks
+
+CI runs these on every push, besides the tests:
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+python -m pip check
+```
+
+The interface tests also check the contrast of both themes, the smallest text size and that no screen needs to scroll in a 1366 × 768 display.
+
+## Images
+
+```bash
+python -m tools.capture_screenshots
+```
+
+This runs the demo batches in the real interface, off screen, and rewrites the screenshots and the GIF in `docs/screenshots/`. The command that renders `docs/social-preview.png` is in [tools/social-preview.html](../tools/social-preview.html).
+
+## Build
+
+The package is built only on Windows:
+
+```bash
+python -m tools.build_release
+```
+
+The command:
+
+1. runs PyInstaller, with the icon and the version of the program;
+2. puts the demo profiles, `.env.example`, the license and the changelog beside the `.exe`;
+3. writes `dist/Cotejo-v<version>-windows-x64.zip`;
+4. extracts the `.zip` to a temporary folder and runs `Cotejo.exe --smoke-test` there, off screen;
+5. writes the SHA-256 in a file beside the `.zip`.
+
+`--smoke-test` also works with `python main.py`. It reads the sample spreadsheets, runs a batch against the simulated portals, opens the main window and the "Sobre" window, closes everything and returns 0. If something fails, it returns 1 and writes the reason to `smoke-test-error.log`, beside the program.
+
+## Release
+
+1. Change the version in `pyproject.toml` and `cotejo/__init__.py`, and describe it in `CHANGELOG.md`. A test checks that the three match.
+2. Push to `main` and wait for CI.
+3. Create and push the tag, such as `v1.0.0`. CI runs the tests again, builds the package and attaches the `.zip` and the `.sha256` file to a draft release.
+4. Review the draft, write the notes and publish it. To check a download in PowerShell, compare `Get-FileHash .\Cotejo-v1.0.0-windows-x64.zip` with the `.sha256` file.
+
+## Create a portal profile
+
+A profile describes the pages of one portal, so a new supplier needs no new code. Use only portals where you have an account and whose terms allow automated access.
+
+1. Copy `profiles/demo-supplier-a.json` (search by POST, tables) or `profiles/demo-supplier-b.json` (search by GET) to `profiles/<name>.json`. The name accepts letters, numbers, `-` and `_`, and must not start with `demo-`, which is reserved for the simulated portals.
+2. Open the portal in a browser and, with the developer tools, find the values of each section:
+
+   | Section | What to fill in |
+   |---|---|
+   | `limits` | `requests_per_second`, `max_attempts` and `backoff_seconds`, the first wait before a new attempt. Start low |
+   | `login` | Path of the page, names of the two fields, and fragments of the address or text that show a refused login |
+   | `search` | Field of the term, fixed fields, and the elements of each result: link, EAN, SKU, description and next page |
+   | `details` | Elements of the price, lead time, contact and warehouses, and the decimal separator |
+   | `documents` | Fragments of the links of the quote and of the datasheet. All fragments of one list must be in the link |
+
+3. An element is described by `tag` and, if needed, `class` and `attribute`. The value comes from the text or, with `value_attribute`, from that attribute.
+4. Set `search.repeatable` to `true` only if repeating the search changes nothing in the portal. Without it, a POST that may have been processed is never sent again.
+5. In `.env`, set `COTEJO_<NAME>_URL`, `COTEJO_<NAME>_USERNAME` and `COTEJO_<NAME>_PASSWORD`, with the name in capital letters and `_` in place of `-`.
+6. Open the app, check the access in the settings screen and search one known item before running a batch.
+
+A field with a wrong name or type is reported when the profile is loaded. The rules are in [config/profile.py](../config/profile.py), with examples in `tests/test_profile.py`. Git ignores new profiles: they stay on your computer.

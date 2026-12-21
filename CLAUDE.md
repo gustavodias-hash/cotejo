@@ -1,0 +1,56 @@
+# Cotejo
+
+Desktop app (Python, PySide6) that looks up stock, price and lead time on supplier portals without an API, starting from a spreadsheet. It also downloads and prints quotes and datasheets, and has a headless mode. The suppliers, the simulated portals and all products are fictional.
+
+## Commands
+
+```bash
+python -m pip install -r requirements-dev.txt
+python main.py --demo                       # app with the simulated portals
+python -m cotejo batch --demo --input demo/samples/itens-reposicao.xlsx --output output/resultado.xlsx
+python -m unittest discover -s tests -t .   # all tests, offline
+python -m ruff check .
+python -m ruff format --check .
+python -m demo.spreadsheets                 # regenerate demo/samples/
+python -m tools.capture_screenshots         # regenerate docs/screenshots/ and the GIF, off screen
+python main.py --smoke-test                 # open the app off screen, check it and close it
+python -m tools.build_release               # .zip, smoke test and SHA-256 in dist/, Windows only
+```
+
+## Structure
+
+- `main.py`: entry point of the interface.
+- `cotejo/`: headless mode; never imports PySide6.
+- `config/`: `paths.py` (folder of the project or of the `.exe`), `settings.py` (environment), `preferences.py` (choices saved by the settings screen) and `profile.py` (loads and validates `profiles/<name>.json`).
+- `core/`: batch engine, activity log and the rules for EAN-13, comparison, replenishment and changes.
+- `operations/`: jobs shared by the screens and the headless mode; no Qt.
+- `services/`: HTTP client with rate limit and retries, HTML parser, portal steps, item reader, result workbook, run history and printing.
+- `portals/`: what the supplier and documents portals do with one item.
+- `ui/`: screens, widgets and `operation_runner.py`, which runs the jobs in background threads.
+- `demo/`: two simulated supplier sites with different markup, dataset, PDFs and sample spreadsheets.
+- `tools/`: release build, screenshots, GIF and `social-preview.html`.
+- `docs/DEVELOPMENT.md`: environment, tests, build and how to create a portal profile.
+- `tests/`: `test_headless.py` and `test_ui_operations.py` run from end to end against the simulated portals.
+
+## Rules
+
+- Portal paths, field names and selectors belong in the profile, never in the code.
+- Commit only the `profiles/demo-supplier-*.json` profiles. Other profiles, `.env` and `output/` stay local.
+- A POST is repeated only if the portal refused it before processing or if the profile marks the search as `repeatable`.
+- Passwords are never saved or logged.
+- Use only synthetic data: invented suppliers and products, EANs with the internal-use prefixes 200 to 299 and phones in the `(00) 90000-0000` format. Generated PDFs and spreadsheets carry the "DADOS FICTÍCIOS" notice.
+- The simulated portals use only the standard library and listen only on `127.0.0.1`.
+- Tests never reach the network or a real printer and never open a window (`QT_QPA_PLATFORM=offscreen`).
+- Real printing is Windows only. Everything else must run on Linux too.
+- Widgets are used only from the interface thread; operations report through signals.
+- Requirements use exact pins (`tests/test_dependencies.py` checks them).
+- The version is in `pyproject.toml`, `cotejo/__init__.py` and `CHANGELOG.md`; `tests/test_release.py` checks that they match.
+
+## Conventions
+
+- Code, comments, docstrings, test names and technical docs in English; interface text in Brazilian Portuguese.
+- `README.md` in English and `README.pt-BR.md` in Portuguese, with the same content and order.
+- Conventional Commits in English, in the imperative mood.
+- Screenshots in `docs/screenshots/<screen>-desktop-<theme>.webp`, 1440 px wide, up to about 150 KB each. The GIF of the batch is 960 px wide.
+- MIT license, and the discreet credit with the source link in the status bar and in the "Sobre" window.
+- SemVer. A `v*` tag makes CI build a draft release with the package and its checksum, published by hand.
