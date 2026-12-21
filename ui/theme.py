@@ -118,6 +118,7 @@ def stylesheet(theme=Theme.LIGHT):
         background: {c["background"]}; border-top: 1px solid {c["border"]};
     }}
     QStatusBar::item {{ border: none; }}
+    QStatusBar QLabel {{ font-size: {TYPE_SIZE["small"]}pt; }}
 
     QLineEdit, QComboBox, QAbstractSpinBox {{
         background: {c["surface"]}; border: 1px solid {c["control"]};

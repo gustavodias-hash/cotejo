@@ -95,7 +95,8 @@ class RunnerPage(Page):
 class OperationPage(RunnerPage):
     """Add the operation panel and the activity log."""
 
-    state_changed = Signal(str)
+    # Text and role, for the status bar.
+    state_changed = Signal(str, str)
 
     def __init__(self, name, theme_manager, log_placeholder, parent=None):
         super().__init__(name, theme_manager, parent)
@@ -122,7 +123,7 @@ class OperationPage(RunnerPage):
     def set_status(self, text, role="neutral", state=None):
         """``state`` is the short text of the status bar."""
         self.operation.set_status(text, role)
-        self.state_changed.emit(text if state is None else state)
+        self.state_changed.emit(text if state is None else state, role)
 
     def launch(self, kind, job, status, measured=True):
         if not self.can_start():
@@ -162,4 +163,4 @@ class OperationPage(RunnerPage):
         super().activate()
         if not self.runner.busy:
             self.operation.set_busy(False)
-        self.state_changed.emit("")
+        self.state_changed.emit("", "neutral")

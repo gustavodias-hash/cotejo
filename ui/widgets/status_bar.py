@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import QStatusBar
 
 from core.app_state import app_state
-from ui.theme import SPACE, label
+from ui.theme import SPACE, label, set_message
 from ui.widgets.links import AUTHOR_NAME, AUTHOR_URL, SOURCE_URL, link, link_label
 
 READY = "Pronto"
@@ -17,7 +17,7 @@ class StatusBar(QStatusBar):
         # Without this, the texts would stop the window from getting narrower.
         self.setMinimumWidth(1)
         self.setContentsMargins(SPACE["sm"], 0, 0, 0)
-        self.state = label(READY, "muted", wrap=False)
+        self.state = label(READY, "neutral", wrap=False)
         self.mode = label("Modo demo, com dados fictícios", "muted", wrap=False)
         self.portals = link_label(role="muted", wrap=False)
         self.credits = link_label(role="muted", wrap=False)
@@ -30,8 +30,8 @@ class StatusBar(QStatusBar):
         theme_manager.changed.connect(self.refresh_theme)
         self.refresh_theme()
 
-    def show_state(self, text):
-        self.state.setText(text or READY)
+    def show_state(self, text, role="neutral"):
+        set_message(self.state, text or READY, role)
         self._fit()
 
     def refresh_theme(self):
