@@ -55,7 +55,7 @@ O modo demo abre dois sites de fornecedores no seu próprio computador e não pr
 
 ## Como funciona
 
-O Cotejo acessa os portais por HTTP simples e preenche os formulários deles, sem precisar de navegador. Cada portal é descrito por um perfil JSON com caminhos, campos e seletores, então um fornecedor novo não exige código novo. Uma página que falha é pedida de novo, mas um formulário que pode já ter tido efeito não é enviado duas vezes. Todas as requisições a um portal dividem o mesmo limite de velocidade. Quando você interrompe um lote, ele termina a etapa atual e guarda os itens já respondidos.
+O Cotejo acessa os portais por requisições HTTPS diretas e preenche os formulários deles, sem precisar de navegador. Cada portal é descrito por um perfil JSON com caminhos, campos e seletores, então um fornecedor novo não exige código novo. Uma página que falha é pedida de novo, mas um formulário que pode já ter tido efeito não é enviado duas vezes. Todas as requisições a um portal dividem o mesmo limite de velocidade. Quando você interrompe um lote, ele termina a etapa atual e guarda os itens já respondidos.
 
 ## Quantidade sugerida
 

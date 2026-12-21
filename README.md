@@ -55,7 +55,7 @@ The demo starts two supplier sites on your own computer and needs no account. Th
 
 ## How it works
 
-Cotejo talks to the portals over plain HTTP and fills in their forms, with no browser to install. Each portal is described by a JSON profile with its paths, fields and selectors, so a new supplier needs no new code. A failed page is requested again, but a form that may already have taken effect is not sent twice. All requests to a portal share one rate limit. When you stop a batch, it finishes the current step and keeps the items already answered.
+Cotejo talks to the portals with direct HTTPS requests and fills in their forms, with no browser to install. Each portal is described by a JSON profile with its paths, fields and selectors, so a new supplier needs no new code. A failed page is requested again, but a form that may already have taken effect is not sent twice. All requests to a portal share one rate limit. When you stop a batch, it finishes the current step and keeps the items already answered.
 
 ## Order quantity
 
