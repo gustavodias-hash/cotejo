@@ -1,0 +1,278 @@
+"""Supplier accounts, request limits and printer."""
+
+from functools import partial
+from html import escape
+
+from PySide6.QtCore import QLocale, Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDoubleSpinBox,
+    QGridLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QSpinBox,
+    QVBoxLayout,
+)
+
+from config.preferences import PortalLimits
+from config.profile import (
+    MAXIMUM_ATTEMPTS,
+    MAXIMUM_REQUESTS_PER_SECOND,
+    ProfileError,
+    load_profile,
+)
+from config.settings import account_variable
+from core.app_state import app_state
+from operations.access import check_access
+from operations.documents import load_printers
+from ui.theme import CONTROL, SPACE, label, line, set_message
+from ui.widgets.controls import action_button, combobox
+from ui.widgets.links import link, link_label
+from ui.widgets.operation_page import RunnerPage
+
+DEFAULT_PRINTER = "Impressora padrão do Windows"
+NO_PROFILES = (
+    "Nenhum perfil encontrado. Copie um dos arquivos demo-supplier da pasta "
+    "profiles, adapte ao portal do fornecedor e abra o programa de novo. Para "
+    "experimentar sem configurar nada, abra o programa com --demo."
+)
+TITLES = ("Usar nas consultas", "Usuário", "Senha", "Req./s", "Tentativas", "Acesso")
+TITLE_TIPS = {
+    "Req./s": "Máximo de requisições por segundo neste portal",
+    "Tentativas": "Vezes que uma requisição é tentada antes de desistir",
+}
+TEXT_WIDTH = 180
+NUMBER_WIDTH = 84
+
+
+class SupplierRow:
+    """One line of the grid: whether to use it, its account and its limits."""
+
+    def __init__(self, name, test_access):
+        self.name = name
+        self.original = None
+        self.selected = QCheckBox(name)
+        self.selected.setToolTip("Usar nas consultas")
+        self.address = link_label(role="muted")
+        self.status = label("")
+        self.widgets = (self.selected,)
+        try:
+            self.original = load_profile(name, app_state.settings.profiles_directory)
+        except ProfileError as exc:
+            self.selected.setEnabled(False)
+            set_message(self.status, str(exc), "error")
+            return
+
+        connection = app_state.settings.connection(name)
+        self.base_url = connection.account.base_url
+        self.selected.setText(self.original.label)
+        self.selected.setChecked(name in app_state.settings.selected_profiles())
+        self.username = QLineEdit(connection.account.username)
+        self.password = QLineEdit(connection.account.password)
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.rate = QDoubleSpinBox()
+        self.rate.setLocale(QLocale("pt_BR"))
+        self.rate.setDecimals(1)
+        self.rate.setRange(0.1, MAXIMUM_REQUESTS_PER_SECOND)
+        self.rate.setValue(connection.profile.limits.requests_per_second)
+        self.attempts = QSpinBox()
+        self.attempts.setRange(1, MAXIMUM_ATTEMPTS)
+        self.attempts.setValue(connection.profile.limits.max_attempts)
+        self.fields = (self.username, self.password, self.rate, self.attempts)
+        for title, field in zip(TITLES[1:], self.fields):
+            field.setFixedHeight(CONTROL["field"])
+            text = isinstance(field, QLineEdit)
+            field.setFixedWidth(TEXT_WIDTH if text else NUMBER_WIDTH)
+            field.setAccessibleName(f"{title} de {self.original.label}")
+        self.test_button = action_button("Testar", partial(test_access, self))
+        self.test_button.setAccessibleName(f"Testar acesso a {self.original.label}")
+        self.widgets = (self.selected, *self.fields, self.test_button)
+
+    @property
+    def usable(self):
+        return self.original is not None
+
+    def place(self, grid, position):
+        top = Qt.AlignmentFlag.AlignTop
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(self.selected)
+        if self.usable:
+            names.addWidget(self.address)
+        grid.addLayout(names, position, 0, top)
+        if not self.usable:
+            grid.addWidget(self.status, position, 1, 1, 6, top)
+            return
+        for column, widget in enumerate((*self.fields, self.test_button), 1):
+            grid.addWidget(widget, position, column, top)
+        self.status.setMinimumHeight(CONTROL["field"])
+        grid.addWidget(self.status, position, 6, top)
+
+    def refresh_theme(self, colors):
+        if not self.usable:
+            return
+        if self.base_url:
+            self.address.setText(link(self.base_url, escape(self.base_url), colors))
+        else:
+            variable = account_variable(self.name, "URL")
+            self.address.setText(f"Falta {variable} no .env")
+
+    def limits(self):
+        """Save only what differs from the profile, so its updates still apply."""
+        profile = self.original.limits
+        rate, attempts = round(self.rate.value(), 1), self.attempts.value()
+        return PortalLimits(
+            None if rate == round(profile.requests_per_second, 1) else rate,
+            None if attempts == profile.max_attempts else attempts,
+        )
+
+
+class SettingsScreen(RunnerPage):
+    def __init__(self, theme_manager, parent=None):
+        super().__init__("Configurações", theme_manager, parent)
+        settings = app_state.settings
+        self._tested_row = None
+        self._printers_loaded = False
+        self.rows = [
+            SupplierRow(name, self.test_access)
+            for name in settings.available_profiles()
+        ]
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(*([SPACE["md"]] * 4))
+        layout.setSpacing(SPACE["md"])
+        layout.addWidget(label("Fornecedores", "heading"))
+        self.no_profiles = label("" if self.rows else NO_PROFILES)
+        if self.rows:
+            layout.addLayout(self._build_grid())
+            layout.addWidget(
+                label(
+                    "Usuário e senha valem até o programa fechar. Para guardar o "
+                    "acesso, use o arquivo .env.",
+                    "muted",
+                )
+            )
+        else:
+            self.no_profiles.setMaximumWidth(560)
+            layout.addWidget(self.no_profiles)
+        layout.addWidget(line())
+
+        layout.addWidget(label("Impressora", "heading"))
+        self.printer_box = combobox("Impressora dos documentos")
+        self.printer_box.setFixedWidth(320)
+        self.printer_box.addItem(DEFAULT_PRINTER, "")
+        if settings.preferences.printer:
+            self.printer_box.addItem(
+                settings.preferences.printer, settings.preferences.printer
+            )
+            self.printer_box.setCurrentIndex(1)
+        self.printer_message = label(
+            "No modo demo nada é impresso; as páginas vão para output/demo-prints/."
+            if settings.demo is not None
+            else "",
+            "muted",
+        )
+        printer = QHBoxLayout()
+        printer.setSpacing(SPACE["md"])
+        printer.addWidget(self.printer_box)
+        printer.addWidget(self.printer_message, 1)
+        layout.addLayout(printer)
+        layout.addWidget(line())
+
+        footer = QHBoxLayout()
+        footer.setSpacing(SPACE["md"])
+        self.save_button = action_button("Salvar", self.save, "primary")
+        self.save_button.setToolTip("Ctrl+S")
+        footer.addWidget(self.save_button)
+        self.message = label("")
+        footer.addWidget(self.message, 1)
+        layout.addLayout(footer)
+        layout.addStretch()
+        theme_manager.changed.connect(self.refresh_theme)
+        self.refresh_theme()
+
+    def _build_grid(self):
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(SPACE["inner"])
+        grid.setVerticalSpacing(SPACE["sm"])
+        for column, text in enumerate(TITLES):
+            title = label(text, "muted", wrap=False)
+            title.setToolTip(TITLE_TIPS.get(text, ""))
+            grid.addWidget(title, 0, column)
+        for position, row in enumerate(self.rows, 1):
+            row.place(grid, position)
+        grid.setColumnMinimumWidth(0, 230)
+        grid.setColumnStretch(len(TITLES), 1)
+        return grid
+
+    def activate(self):
+        super().activate()
+        set_message(self.message)
+        demo = app_state.settings.demo is not None
+        if not demo and not self._printers_loaded and self.can_start():
+            self.launch("printers", load_printers)
+
+    def refresh_theme(self):
+        for row in self.rows:
+            row.refresh_theme(self.theme_manager.colors)
+
+    def set_inputs_enabled(self, enabled):
+        for row in self.rows:
+            for widget in row.widgets if row.usable else ():
+                widget.setEnabled(enabled)
+        self.printer_box.setEnabled(enabled)
+        self.save_button.setEnabled(enabled)
+
+    def test_access(self, row):
+        if not self.can_start():
+            return
+        self._apply_accounts()
+        self._tested_row = row
+        set_message(row.status, "Conferindo…", "info")
+        connection = app_state.settings.connection(row.name)
+        self.launch("access", partial(check_access, connection=connection))
+
+    def save(self):
+        if not self.can_start():
+            return
+        settings = app_state.settings
+        self._apply_accounts()
+        usable = [row for row in self.rows if row.usable]
+        preferences = settings.preferences
+        preferences.profiles = [r.name for r in usable if r.selected.isChecked()]
+        preferences.printer = self.printer_box.currentData()
+        for row in usable:
+            preferences.limits[row.name] = row.limits()
+        try:
+            settings.save_preferences()
+        except OSError:
+            set_message(self.message, "As configurações não foram gravadas.", "error")
+            return
+        set_message(self.message, "Configurações salvas.", "success")
+
+    def finish_operation(self, outcome):
+        if self.runner.kind == "access":
+            status = self._tested_row.status
+            if outcome.status == "completed":
+                set_message(status, "Acesso confirmado.", "success")
+            elif outcome.status == "cancelled":
+                set_message(status)
+            else:
+                set_message(status, outcome.error, "error")
+            return
+        if outcome.data is None:
+            return
+        printers, _default = outcome.data
+        self._printers_loaded = True
+        for printer in printers:
+            if self.printer_box.findData(printer) < 0:
+                self.printer_box.addItem(printer, printer)
+        if not printers:
+            text = outcome.error or "Nenhuma impressora foi encontrada."
+            self.printer_message.setText(text)
+
+    def _apply_accounts(self):
+        for row in self.rows:
+            if row.usable:
+                app_state.settings.set_credentials(
+                    row.name, row.username.text().strip(), row.password.text()
+                )
