@@ -1,0 +1,108 @@
+"""Open the real program, check it and close it: ``main.py --smoke-test``.
+
+It runs off screen, with the simulated portals and a temporary folder. In the
+packaged program it also proves that no module or data file was left out.
+"""
+
+import importlib
+import os
+import tempfile
+import traceback
+from pathlib import Path
+
+from config.paths import APPLICATION_DIRECTORY
+
+ERROR_FILE = APPLICATION_DIRECTORY / "smoke-test-error.log"
+CLOSE_TIMEOUT_MILLISECONDS = 15_000
+
+
+class SmokeTestError(Exception):
+    pass
+
+
+def run():
+    """Return 0 or 1. The packaged program has no console, so errors go to a file."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    ERROR_FILE.unlink(missing_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            _check_program(Path(directory))
+    except Exception:
+        ERROR_FILE.write_text(traceback.format_exc(), encoding="utf-8")
+        return 1
+    return 0
+
+
+def _require(condition, message):
+    if not condition:
+        raise SmokeTestError(message)
+
+
+def _check_program(directory):
+    from core.app_state import app_state
+    from demo.runtime import start_demo
+
+    settings = app_state.settings
+    portals = start_demo(settings, directory, latency=0)
+    try:
+        _check_batch(settings, directory)
+        _check_window(directory)
+    finally:
+        portals.stop()
+
+
+def _check_batch(settings, directory):
+    from demo.spreadsheets import SAMPLES_DIRECTORY
+    from operations.context import OperationContext
+    from operations.lookup import BatchRequest, run_batch
+    from services.item_reader import ENGINES, read_items
+
+    for engine in ENGINES.values():
+        importlib.import_module(engine)
+    samples = sorted(SAMPLES_DIRECTORY.glob("itens-*"))
+    _require(samples, "The sample spreadsheets are missing.")
+    for sample in samples:
+        _require(read_items(sample).items, f"No items in {sample.name}.")
+
+    output = directory / "smoke-test.xlsx"
+    outcome = run_batch(
+        OperationContext(lambda *_event: None),
+        BatchRequest(
+            input_file=samples[0],
+            output_path=output,
+            connections=settings.ready_connections(settings.available_profiles()),
+            data_directory=settings.data_directory,
+            notice=settings.notice,
+        ),
+    )
+    _require(outcome.status == "completed", f"Batch {outcome.status}: {outcome.error}")
+    _require(output.is_file(), "The batch wrote no workbook.")
+
+
+def _check_window(directory):
+    from PySide6.QtCore import QSettings, QTimer
+
+    from cotejo import __version__
+    from ui.application import Application
+    from ui.widgets.about_dialog import APP_NAME
+
+    ini_file = str(directory / "theme.ini")
+    application = Application(
+        ["cotejo"], QSettings(ini_file, QSettings.Format.IniFormat)
+    )
+    window = application.window
+    window.show()
+    application.qt_app.processEvents()
+    _require(window.isVisible(), "The main window did not open.")
+    _require(window.windowTitle().startswith(APP_NAME), "The window title is wrong.")
+    _require(window.active_page == "lookup", "The lookup is not the first page.")
+    _require(not window.windowIcon().isNull(), "The window icon is missing.")
+
+    about = window.show_about()
+    application.qt_app.processEvents()
+    _require(__version__ in about.version.text(), "The version is not shown.")
+    about.close()
+
+    QTimer.singleShot(0, window.close)
+    QTimer.singleShot(CLOSE_TIMEOUT_MILLISECONDS, lambda: application.qt_app.exit(1))
+    _require(application.qt_app.exec() == 0, "The main window did not close.")
