@@ -81,10 +81,12 @@ class DocumentsBatchTests(PortalTestCase):
             delivery,
         )
 
-    def expected_count(self, name):
+    def expected_counts(self, name):
+        """Different documents to deliver and rows left without one."""
         with_quote = {e.product.ean for e in catalog(name) if e.has_quote}
-        wanted = {row[0] for row in spreadsheets.document_rows()}
-        return len(with_quote & wanted)
+        wanted = [row[0] for row in spreadsheets.document_rows()]
+        missing = [ean for ean in wanted if ean not in with_quote]
+        return len(with_quote & set(wanted)), len(missing)
 
     def test_demo_printing_saves_only_the_first_pages(self):
         for name in (SUPPLIER_A, SUPPLIER_B):
@@ -96,7 +98,10 @@ class DocumentsBatchTests(PortalTestCase):
                 files = list(target.iterdir())
                 self.assertEqual(outcome.status, "completed")
                 self.assertEqual(outcome.data.total, 10)
-                self.assertEqual(outcome.data.delivered, self.expected_count(name))
+                self.assertEqual(
+                    (outcome.data.delivered, outcome.data.missing),
+                    self.expected_counts(name),
+                )
                 self.assertEqual(len(files), outcome.data.delivered)
                 for path in files:
                     self.assertEqual(pdf_text(path.read_bytes())[0], 1)

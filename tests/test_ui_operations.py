@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from openpyxl import load_workbook
 from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 
@@ -17,12 +18,13 @@ from demo import spreadsheets
 from demo.dataset import PRODUCTS, SUPPLIER_A, SUPPLIER_B
 from demo.runtime import start_demo
 from operations.context import Outcome
+from operations.documents import DocumentsResult
 from services.history_service import CANCELLED, HistoryService
 from tests.qt_support import TIMEOUT_SECONDS, flush_deleted_widgets, wait_until
 from tests.support import NetworkGuardMixin
 from ui.application import MainWindow
 from ui.operation_runner import OperationRunner
-from ui.theme import ThemeManager
+from ui.theme import LIGHT_COLORS, ThemeManager
 
 SAMPLES = spreadsheets.SAMPLES_DIRECTORY
 
@@ -264,6 +266,15 @@ class DocumentsScreenTests(ScreenTestCase):
         self.screen = self.open_page("documents")
         self.screen.input_selector.set_path(SAMPLES / spreadsheets.DOCUMENTS)
 
+    def assert_status(self, text, color):
+        """The screen and the status bar say the same, in the same color."""
+        for message in (self.screen.operation.status, self.window.status_bar.state):
+            self.assertEqual(message.text(), text)
+            self.assertEqual(
+                message.palette().color(QPalette.ColorRole.WindowText),
+                QColor(LIGHT_COLORS[color]),
+            )
+
     def test_demo_printing_saves_the_first_pages(self):
         self.assertIn("demo-prints", self.screen.destination.text())
         self.screen.start_execution()
@@ -271,6 +282,21 @@ class DocumentsScreenTests(ScreenTestCase):
         files = list((self.directory / "demo-prints").glob("cotacao-*.pdf"))
         self.assertTrue(files)
         self.assertIn(f"Documentos entregues: {len(files)} de 10.", text)
+        self.assertLess(len(files), 10)
+        self.assert_status(f"Documentos entregues: {len(files)} de 10", "warning")
+
+    def test_items_without_a_document_have_the_warning_color(self):
+        for delivered, missing, color in (
+            (10, 0, "success"),
+            # The other one is a repeated item.
+            (9, 0, "success"),
+            (9, 1, "warning"),
+            (0, 10, "warning"),
+        ):
+            with self.subTest(delivered=delivered, missing=missing):
+                result = DocumentsResult(delivered, 10, missing)
+                self.screen.finish_operation(Outcome(data=result))
+                self.assert_status(f"Documentos entregues: {delivered} de 10", color)
 
     def test_datasheets_can_be_saved_in_a_folder(self):
         self.screen.supplier_box.setCurrentIndex(1)

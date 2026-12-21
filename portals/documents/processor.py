@@ -60,6 +60,7 @@ class DocumentsProcessor:
         self.delivery = delivery
         self.log = log
         self.delivered = 0
+        self.repeated = 0
         self._seen = set()
         self._failures = 0
 
@@ -68,6 +69,7 @@ class DocumentsProcessor:
 
     def process(self, item: Item):
         if item.key in self._seen:
+            self.repeated += 1
             self.log.info(f"{item.title}: item repetido; documento já entregue.")
             return
 

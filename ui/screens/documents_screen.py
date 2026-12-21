@@ -169,7 +169,7 @@ class DocumentsScreen(OperationPage):
         text = f"Documentos entregues: {outcome.data.delivered} de {outcome.data.total}"
         self.log.info(f"{text}.")
         if outcome.status == "completed":
-            self.set_status(text, "success")
+            self.set_status(text, "warning" if outcome.data.missing else "success")
 
     def _delivery(self):
         settings = app_state.settings

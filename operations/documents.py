@@ -26,6 +26,8 @@ INTERNAL_ERROR = "Os documentos pararam por uma falha interna."
 class DocumentsResult:
     delivered: int
     total: int
+    # Items left without a document; a repeated item already has its own.
+    missing: int
 
 
 def load_printers(context):
@@ -60,7 +62,9 @@ def run_batch(context, input_file, connection, kind, delivery):
         )
         context.install_engine(engine)
         engine.run(sheet.items)
-        data = DocumentsResult(processor.delivered, len(sheet.items))
+        total = len(sheet.items)
+        missing = total - processor.delivered - processor.repeated
+        data = DocumentsResult(processor.delivered, total, missing)
         return Outcome("cancelled" if engine.stop_requested else "completed", data=data)
     except OperationCancelledError:
         return Outcome("cancelled")
