@@ -1,0 +1,28 @@
+.env
+*.env
+!.env.example
+
+__pycache__/
+*.py[cod]
+
+*.log
+
+.venv/
+venv/
+
+.vscode/
+.idea/
+
+# Files written by the release build.
+build/
+dist/
+
+CLAUDE.local.md
+
+# Portal profiles stay local, except the ones of the simulated portals.
+profiles/*.json
+!profiles/demo-supplier-a.json
+!profiles/demo-supplier-b.json
+
+# Files written by the demo mode.
+output/
