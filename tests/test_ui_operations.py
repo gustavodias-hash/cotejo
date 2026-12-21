@@ -502,6 +502,17 @@ class PasswordVaultScreenTests(ScreenTestCase):
         self.assertIn("não pôde ser alterada", screen.message.text())
         self.assertNotIn("senha-nova", screen.message.text())
 
+    def test_line_keeps_its_height_when_there_is_nothing_to_forget(self):
+        screen, row = self.open_settings()
+        QApplication.processEvents()
+        before = screen.password_note.y()
+        row.password.setText("senha-nova")
+        row.remember.setChecked(True)
+        screen.save()
+        QApplication.processEvents()
+        self.assertTrue(row.forget_button.isVisible())
+        self.assertEqual(screen.password_note.y(), before)
+
     def test_options_disappear_without_a_vault(self):
         keyring.set_keyring(NullKeyring())
         window = MainWindow(self.theme_manager)

@@ -104,9 +104,11 @@ class SupplierRow:
         self.forget_button = action_button(
             "Esquecer senha", partial(forget_password, self)
         )
-        # The same height keeps the line still when the button disappears.
-        for widget in (self.remember, self.forget_button):
-            widget.setFixedHeight(26)
+        self.forget_button.setFixedHeight(26)
+        # The line keeps its height when there is nothing to forget.
+        policy = self.forget_button.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.forget_button.setSizePolicy(policy)
         self.forget_button.setAccessibleName(
             f"Esquecer a senha de {self.original.label}"
         )
