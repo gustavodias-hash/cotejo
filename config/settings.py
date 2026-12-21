@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 
 from dotenv import load_dotenv
 
+from config.address import is_safe_address
 from config.paths import APPLICATION_DIRECTORY
 from config.preferences import PortalLimits, Preferences
 from config.profile import (
@@ -160,9 +161,14 @@ class ApplicationSettings:
         connections = []
         for name in dict.fromkeys(profile_names):
             connection = self.connection(name)
+            variable = account_variable(name, "URL")
             if not connection.account.base_url:
-                variable = account_variable(name, "URL")
                 raise ProfileError(f"Falta o endereço do perfil {name} ({variable}).")
+            if not is_safe_address(connection.account.base_url):
+                raise ProfileError(
+                    f"O endereço do perfil {name} precisa começar com https:// "
+                    f"({variable}). O http só vale para 127.0.0.1 e localhost."
+                )
             if not connection.ready:
                 raise ProfileError(f"Faltam o usuário e a senha do perfil {name}.")
             connections.append(connection)

@@ -79,7 +79,7 @@ class DocumentsProcessor:
             self._failures += 1
             if exc.fatal or self._failures >= MAX_CONSECUTIVE_FAILURES:
                 raise
-            self.log.error(str(exc))
+            self.log.error(f"{item.title}: {exc}")
             return
         self._failures = 0
 

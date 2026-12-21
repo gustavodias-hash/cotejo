@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from config.address import is_safe_address
 from config.preferences import PortalLimits, Preferences
 from config.profile import (
     PROFILES_DIRECTORY,
@@ -61,6 +62,8 @@ class ProfileTests(unittest.TestCase):
     def test_invalid_values_name_the_wrong_key(self):
         cases = (
             (demo_data("login", path=""), "login.path"),
+            (demo_data("login", path="http://portal.test/entrar"), "login.path"),
+            (demo_data("search", path="http://portal.test/busca"), "search.path"),
             (demo_data("login", failure_url_fragments=[]), "failure_url_fragments"),
             (demo_data("search", fixed_fields=["categoria"]), "fixed_fields"),
             (demo_data("search", repeatable="yes"), "search.repeatable"),
@@ -178,6 +181,27 @@ class SettingsTests(unittest.TestCase):
             self.settings.ready_connections(["atacado"])
         with self.assertRaisesRegex(ProfileError, "Nenhum perfil"):
             self.settings.ready_connections([])
+
+    def test_portal_address_must_be_https(self):
+        for url in (
+            "http://portal.test",
+            "http://127.0.0.1.portal.test",
+            "http://127.0.0.1@portal.test",
+            "http://portal.test\\@127.0.0.1",
+            "ftp://portal.test",
+            "portal.test",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(is_safe_address(url))
+                with patch.dict(os.environ, {"COTEJO_ATACADO_URL": url}):
+                    with self.assertRaisesRegex(
+                        ProfileError, r"https://.*COTEJO_ATACADO_URL"
+                    ):
+                        self.settings.ready_connections(["atacado"])
+        for url in ("https://portal.test", "http://127.0.0.1:8080", "http://localhost"):
+            with self.subTest(url=url):
+                with patch.dict(os.environ, {"COTEJO_ATACADO_URL": url}):
+                    self.settings.ready_connections(["atacado"])
 
     def test_typed_credentials_stay_in_memory(self):
         self.settings.set_credentials("atacado", "outra", "outra-senha")

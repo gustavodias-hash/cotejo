@@ -9,7 +9,9 @@ import re
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from config.address import is_safe_address
 from config.paths import APPLICATION_DIRECTORY
 
 PROFILES_DIRECTORY = APPLICATION_DIRECTORY / "profiles"
@@ -155,6 +157,16 @@ class _Section:
     def optional_text(self, key):
         return self.text(key) if self.data.get(key) is not None else None
 
+    def path(self, key):
+        """Read a path of the portal, or a complete address that is safe."""
+        value = self.text(key)
+        if urlsplit(value).scheme and not is_safe_address(value):
+            self._fail(key, "um caminho do portal ou um endereço https")
+        return value
+
+    def optional_path(self, key):
+        return self.path(key) if self.data.get(key) is not None else None
+
     def choice(self, key, options):
         value = self.data.get(key)
         if value not in options:
@@ -239,14 +251,14 @@ def parse_profile(data, name):
             backoff_seconds=limits.number("backoff_seconds", 60),
         ),
         login=LoginProfile(
-            path=login.text("path"),
+            path=login.path("path"),
             username_field=login.text("username_field"),
             password_field=login.text("password_field"),
             failure_url_fragments=login.fragments("failure_url_fragments"),
             failure_text_fragments=login.fragments("failure_text_fragments"),
         ),
         search=SearchProfile(
-            path=search.optional_text("path"),
+            path=search.optional_path("path"),
             term_field=search.text("term_field"),
             fixed_fields=search.fields("fixed_fields"),
             repeatable=search.flag("repeatable"),

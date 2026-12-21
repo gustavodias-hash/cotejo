@@ -1,11 +1,13 @@
 """HTTP session of one portal: login, search, pages and files, without a browser."""
 
+import io
 import time
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
 import requests
 
+from config.address import is_safe_address
 from services.http_policy import (
     TEMPORARY_STATUSES,
     may_repeat_error,
@@ -21,6 +23,11 @@ from services.portal_http_parser import (
 )
 
 HTTP_TIMEOUT = (10, 30)
+# The timeout above restarts at each part received; this one covers the whole body.
+TRANSFER_SECONDS = 180
+PART_BYTES = 16 * 1024
+# Counted after decompression, in bytes.
+SIZE_LIMITS = {"page": 5 * 1024 * 1024, "file": 25 * 1024 * 1024}
 MAX_REDIRECTS = 10
 REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 
@@ -137,7 +144,7 @@ class PortalHttpClient:
     def fetch_bytes(self, base_url, href):
         url = self._same_origin_url(base_url, href)
         response = self._request_with_redirects(
-            "GET", url, None, PortalHttpResourceError
+            "GET", url, None, PortalHttpResourceError, kind="file"
         )
         self._validate_status(response, PortalHttpResourceError)
         return response.content
@@ -205,9 +212,11 @@ class PortalHttpClient:
         return PortalPage(document, response.url)
 
     def _request_with_redirects(
-        self, method, url, payload, error_type, repeatable=False
+        self, method, url, payload, error_type, repeatable=False, kind="page"
     ):
-        response = self._request(method, url, payload, error_type, repeatable)
+        if not is_safe_address(url):
+            raise error_type("insecure_address")
+        response = self._request(method, url, payload, error_type, repeatable, kind)
 
         for _ in range(MAX_REDIRECTS):
             if response.status_code not in REDIRECT_STATUSES:
@@ -221,6 +230,9 @@ class PortalHttpClient:
             target_origin = self._get_origin(target_url)
             if origin is None or target_origin is None:
                 raise error_type()
+            downgraded = origin[0] == "https" and target_origin[0] != "https"
+            if downgraded or not is_safe_address(target_url):
+                raise error_type("insecure_redirect")
 
             method = self._next_method(method, response.status_code)
             if method == "GET":
@@ -229,14 +241,14 @@ class PortalHttpClient:
             elif target_origin != origin:
                 raise error_type("cross_origin")
             response = self._request(
-                method, target_url, payload, error_type, repeatable
+                method, target_url, payload, error_type, repeatable, kind
             )
 
         if response.status_code in REDIRECT_STATUSES:
             raise error_type()
         return response
 
-    def _request(self, method, url, payload, error_type, repeatable=False):
+    def _request(self, method, url, payload, error_type, repeatable, kind):
         """Send one request, repeating it only when that is safe."""
         repeatable = repeatable or method == "GET"
         attempts = self._limits.max_attempts
@@ -244,7 +256,7 @@ class PortalHttpClient:
             self._pause(self._limiter.reserve())
             retry_after = None
             try:
-                response = self._send(method, url, payload)
+                response = self._send(method, url, payload, error_type, kind)
             except requests.RequestException as exc:
                 self._check_cancellation()
                 if not may_repeat_error(exc, repeatable):
@@ -270,14 +282,41 @@ class PortalHttpClient:
             self._pause(delay)
         raise error_type("temporary")
 
-    def _send(self, method, url, payload):
+    def _send(self, method, url, payload, error_type, kind):
         if method == "GET":
             arguments = {"params": payload} if payload else {}
         else:
             arguments = {"data": payload}
-        return self._session.request(
-            method, url, allow_redirects=False, timeout=HTTP_TIMEOUT, **arguments
-        )
+        with self._session.request(
+            method,
+            url,
+            allow_redirects=False,
+            timeout=HTTP_TIMEOUT,
+            stream=True,
+            **arguments,
+        ) as response:
+            return self._read_response(response, error_type, kind)
+
+    def _read_response(self, response, error_type, kind):
+        """Read the body in parts, so a huge answer never fills the memory."""
+        maximum = SIZE_LIMITS[kind]
+        deadline = time.monotonic() + TRANSFER_SECONDS
+        body = io.BytesIO()
+        for part in response.iter_content(PART_BYTES):
+            self._check_cancellation()
+            body.write(part)
+            if body.tell() > maximum:
+                raise error_type(f"{kind}_too_large")
+            if time.monotonic() > deadline:
+                raise requests.ReadTimeout()
+        body.seek(0)
+        complete = requests.Response()
+        complete.status_code = response.status_code
+        complete.headers = response.headers
+        complete.encoding = response.encoding
+        complete.url = response.url
+        complete.raw = body
+        return complete
 
     def _pause(self, seconds):
         """Wait without holding back an interruption."""

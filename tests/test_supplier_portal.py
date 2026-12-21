@@ -1,10 +1,12 @@
 """Product search, offers and supplier failures against the simulated portals."""
 
 import threading
+from unittest.mock import patch
 
 from core.activity_log import LogLevel
 from core.models import Item, MatchedBy, OfferStatus
 from demo.dataset import PRODUCTS, SUPPLIER_A, SUPPLIER_B, catalog
+from demo.site import Response
 from services.portal_service import PortalCancelledError, PortalServiceError
 from services.supplier_pool import SupplierPool, SuppliersUnavailableError
 from services.supplier_portal_service import SupplierPortalService
@@ -79,6 +81,13 @@ class SupplierPortalServiceTests(PortalTestCase):
         self.assertTrue(service.find_offer(Item(ean=GLOVE.ean)).found)
         (warning,) = self.log.messages(LogLevel.WARNING)
         self.assertIn("resposta 503; tentativa 2 de 4", warning)
+
+    def test_huge_page_is_refused_with_a_clear_message(self):
+        service = self.service()
+        page = Response(b" " * (5 * 1024 * 1024 + 1))
+        with patch("demo.site.SupplierSite._page", return_value=page):
+            with self.assertRaisesRegex(PortalServiceError, "limite de 5 MB"):
+                service.find_offer(Item(ean=GLOVE.ean))
 
     def test_errors_are_safe_to_show(self):
         service = self.service(max_attempts=1)

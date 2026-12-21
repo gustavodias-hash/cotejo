@@ -1,10 +1,11 @@
 """HTTP client: scripted answers for the rules, simulated portals for the flow."""
 
+import io
 import threading
 import time
 import unittest
 from dataclasses import replace
-from types import SimpleNamespace
+from unittest.mock import patch
 
 import requests
 
@@ -13,6 +14,8 @@ from config.settings import Account, Connection
 from demo.dataset import PRODUCTS, SUPPLIER_A, SUPPLIER_B
 from services.number_parser import parse_decimal, parse_integer
 from services.portal_http_client import (
+    PART_BYTES,
+    SIZE_LIMITS,
     PortalHttpAuthenticationError,
     PortalHttpCancellationError,
     PortalHttpClient,
@@ -38,14 +41,14 @@ SEARCH_PAGE = (
 
 
 def answer(text="", status=200, location=None, retry_after=None):
-    headers = {"Location": location, "Retry-After": retry_after}
-    return SimpleNamespace(
-        text=text,
-        content=text.encode(),
-        status_code=status,
-        headers={name: value for name, value in headers.items() if value},
-        url="",
-    )
+    response = requests.Response()
+    response.raw = io.BytesIO(text.encode())
+    response.encoding = "utf-8"
+    response.status_code = status
+    for name, value in (("Location", location), ("Retry-After", retry_after)):
+        if value:
+            response.headers[name] = value
+    return response
 
 
 class ScriptedSession:
@@ -59,6 +62,7 @@ class ScriptedSession:
     def request(self, method, url, params=None, data=None, **options):
         assert options["allow_redirects"] is False
         assert options["timeout"]
+        assert options["stream"] is True
         self.requests.append((method, url, dict(params or data or [])))
         planned = self.answers.pop(0)
         if isinstance(planned, Exception):
@@ -189,6 +193,57 @@ class ScriptedClientTests(unittest.TestCase):
         client = self.client(*[answer(status=302, location="/a") for _ in range(11)])
         with self.assertRaises(PortalHttpResourceError):
             client.fetch_bytes(BASE_URL, "/a")
+
+    def test_redirect_from_https_to_http_is_refused(self):
+        for location in ("http://portal.test/a", "http://127.0.0.1/a"):
+            with self.subTest(location=location):
+                client = self.client(answer(status=302, location=location))
+                with self.assertRaises(PortalHttpResourceError) as caught:
+                    client.fetch_bytes(BASE_URL, "/a.pdf")
+                self.assertEqual(caught.exception.code, "insecure_redirect")
+                self.assertEqual(self.methods(), ["GET"])
+
+        client = self.client(answer(status=303, location="http://portal.test/a"))
+        with self.assertRaises(PortalHttpSearchError) as caught:
+            client.search("abc")
+        self.assertEqual(caught.exception.code, "insecure_redirect")
+        self.assertEqual(self.methods(), ["POST"])
+
+    def test_http_address_receives_no_request(self):
+        client = self.client(started=False)
+        account = Account("http://portal.test", "demo", "senha")
+        client._connection = replace(client._connection, account=account)
+        with self.assertRaises(PortalHttpAuthenticationError) as caught:
+            client.start()
+        self.assertEqual(caught.exception.code, "insecure_address")
+        self.assertEqual(self.session.requests, [])
+
+    def test_body_is_read_only_up_to_the_limit(self):
+        limits = {"page": 2 * PART_BYTES, "file": 4 * PART_BYTES}
+        with patch.dict(SIZE_LIMITS, limits):
+            exact = answer("x" * limits["file"])
+            content = self.client(exact).fetch_bytes(BASE_URL, "/a.pdf")
+            self.assertEqual(len(content), limits["file"])
+
+            endless = answer("x" * 100 * PART_BYTES)
+            client = self.client(endless)
+            with self.assertRaises(PortalHttpResourceError) as caught:
+                client.fetch_bytes(BASE_URL, "/a.pdf")
+            self.assertEqual(caught.exception.code, "file_too_large")
+            self.assertEqual(self.methods(), ["GET"])
+
+            client = self.client(answer("x" * (limits["page"] + 1)))
+            with self.assertRaises(PortalHttpResourceError) as caught:
+                client.fetch_page(BASE_URL, "/a")
+            self.assertEqual(caught.exception.code, "page_too_large")
+
+    def test_answer_that_never_ends_counts_as_a_timeout(self):
+        client = self.client(*[answer("lento") for _ in range(3)])
+        with patch("services.portal_http_client.TRANSFER_SECONDS", -1):
+            with self.assertRaises(PortalHttpResourceError) as caught:
+                client.fetch_bytes(BASE_URL, "/a.pdf")
+        self.assertEqual(caught.exception.code, "temporary")
+        self.assertEqual(self.retries[0][0], "tempo esgotado")
 
     def test_links_to_other_sites_are_refused(self):
         client = self.client()

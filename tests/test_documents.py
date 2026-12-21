@@ -1,5 +1,6 @@
 """Documents portal: download, first page, demo printing and real printing."""
 
+import gzip
 import io
 import unittest
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from core.activity_log import LogLevel
 from core.models import Item
 from demo import spreadsheets
 from demo.dataset import NOTICE, PRODUCTS, SUPPLIER_A, SUPPLIER_B, catalog
+from demo.site import Response
 from operations.context import OperationContext
 from operations.documents import load_printers, run_batch
 from portals.documents.processor import FolderDelivery, PrinterDelivery
@@ -62,6 +64,20 @@ class DocumentsPortalServiceTests(PortalTestCase):
         with patch("demo.site.build_quote", return_value=b"<html></html>"):
             with self.assertRaisesRegex(PortalServiceError, "não é um PDF"):
                 service.fetch_document(Item(ean=PRODUCTS[0].ean), DocumentKind.QUOTE)
+
+    def test_huge_pdf_is_refused_even_when_compressed(self):
+        service = self.service(SUPPLIER_A)
+        content = b"%PDF-" + bytes(25 * 1024 * 1024)
+        packed = Response(
+            gzip.compress(content, 1), headers={"Content-Encoding": "gzip"}
+        )
+        self.assertLess(len(packed.body), 1024 * 1024)
+        for answer in (Response(content), packed):
+            with patch("demo.site.SupplierSite._pdf", return_value=answer):
+                with self.assertRaisesRegex(PortalServiceError, "limite de 25 MB"):
+                    service.fetch_document(
+                        Item(ean=PRODUCTS[0].ean), DocumentKind.QUOTE
+                    )
 
 
 class DocumentsBatchTests(PortalTestCase):
