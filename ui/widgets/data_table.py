@@ -2,9 +2,15 @@
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
+from PySide6.QtCore import QEvent, QRect, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFontMetrics,
+    QPainter,
+    QStandardItem,
+    QStandardItemModel,
+)
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QToolTip
 
 from ui.theme import CONTROL, SPACE, mono_font
 from ui.widgets.controls import group_updates
@@ -44,64 +50,54 @@ class Cell:
     tone: str = ""
 
 
-class _Rows(QAbstractTableModel):
-    """Answer only for the cells on the screen, so a long batch stays light."""
+class _Rows(QStandardItemModel):
+    """Keep the cells inside Qt, which paints them without asking Python.
+
+    A model that answers from Python would wait for the threads of the suppliers
+    several times per cell, and the window would stop during a batch.
+    """
 
     def __init__(self, columns, theme_manager, parent):
-        super().__init__(parent)
+        super().__init__(0, len(columns), parent)
         self.columns = columns
         self.theme_manager = theme_manager
         self.rows = []
-        # Ready to use, because each painting asks for them hundreds of times.
-        font = mono_font()
-        self._styles = [
-            {
-                Qt.ItemDataRole.TextAlignmentRole: column.alignment,
-                Qt.ItemDataRole.FontRole: font if column.mono else None,
-            }
-            for column in columns
-        ]
-
-    def rowCount(self, parent=QModelIndex()):  # noqa: N802 - Qt contract
-        return 0 if parent.isValid() else len(self.rows)
-
-    def columnCount(self, parent=QModelIndex()):  # noqa: N802 - Qt contract
-        return 0 if parent.isValid() else len(self.columns)
-
-    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid():
-            return None
-        column = index.column()
-        if role in self._styles[column]:
-            return self._styles[column][role]
-        cell = self.rows[index.row()][column]
-        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
-            return cell.text
-        if role == Qt.ItemDataRole.ForegroundRole and cell.tone:
-            return QColor(self.theme_manager.colors[cell.tone])
-        return None
-
-    def headerData(  # noqa: N802 - Qt contract
-        self, section, orientation, role=Qt.ItemDataRole.DisplayRole
-    ):
-        if orientation != Qt.Orientation.Horizontal:
-            return None
-        if role == Qt.ItemDataRole.DisplayRole:
-            return self.columns[section].title
-        if role == Qt.ItemDataRole.TextAlignmentRole:
-            return self.columns[section].alignment
-        return None
+        self._toned = []
+        self._mono_font = mono_font()
+        for index, column in enumerate(columns):
+            header = QStandardItem(column.title)
+            header.setTextAlignment(column.alignment)
+            self.setHorizontalHeaderItem(index, header)
 
     def replace(self, rows):
-        self.beginResetModel()
-        self.rows = rows
-        self.endResetModel()
+        self.setRowCount(0)
+        self.rows = []
+        self._toned = []
+        self.extend(rows)
 
     def extend(self, rows):
-        first = len(self.rows)
-        self.beginInsertRows(QModelIndex(), first, first + len(rows) - 1)
+        for row in rows:
+            self.appendRow([self._item(*pair) for pair in zip(self.columns, row)])
         self.rows.extend(rows)
-        self.endInsertRows()
+
+    def recolor(self):
+        # One painting at the end, instead of one signal per cell.
+        self.blockSignals(True)
+        for item, tone in self._toned:
+            item.setForeground(QColor(self.theme_manager.colors[tone]))
+        self.blockSignals(False)
+
+    def _item(self, column, cell):
+        item = QStandardItem(cell.text)
+        # Text on the left, in the font of the table, is what Qt already does.
+        if column.number:
+            item.setTextAlignment(column.alignment)
+        if column.mono:
+            item.setFont(self._mono_font)
+        if cell.tone:
+            item.setForeground(QColor(self.theme_manager.colors[cell.tone]))
+            self._toned.append((item, cell.tone))
+        return item
 
 
 def _as_cells(values):
@@ -136,8 +132,7 @@ class DataTable(QTableView):
         self.verticalHeader().setDefaultSectionSize(CONTROL["row"])
         self._prepare_header()
         self.set_placeholder(placeholder)
-        # The colors are read again at each painting.
-        theme_manager.changed.connect(self.viewport().update)
+        theme_manager.changed.connect(self._recolor)
 
     def _prepare_header(self):
         header = self.horizontalHeader()
@@ -161,8 +156,11 @@ class DataTable(QTableView):
 
     def set_rows(self, rows):
         """Replace the content; each value is a text or a :class:`Cell`."""
-        self._waiting.clear()
-        self._rows.replace([_as_cells(row) for row in rows])
+        rows = [_as_cells(row) for row in rows]
+        self.show_waiting()
+        # A batch ends with the rows that it has already shown.
+        if rows != self._rows.rows:
+            self._rows.replace(rows)
 
     def append_row(self, values):
         """Add a row to the end, which stays visible."""
@@ -186,6 +184,18 @@ class DataTable(QTableView):
         self._placeholder_tone = tone
         self.setAccessibleDescription(text)
         self.viewport().update()
+
+    def _recolor(self):
+        self._rows.recolor()
+        self.viewport().update()
+
+    def viewportEvent(self, event):  # noqa: N802 - Qt contract
+        """Show the whole text of a cell that may be cut."""
+        if event.type() == QEvent.Type.ToolTip:
+            text = self.indexAt(event.pos()).data() or ""
+            QToolTip.showText(event.globalPos(), text, self.viewport())
+            return True
+        return super().viewportEvent(event)
 
     def paintEvent(self, event):  # noqa: N802 - Qt contract
         super().paintEvent(event)

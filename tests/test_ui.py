@@ -1,15 +1,16 @@
 """Interface contracts: theme, navigation, accessibility and layout, offscreen."""
 
 import os
-import sys
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from PySide6.QtCore import (
     QAbstractAnimation,
+    QEvent,
     QMimeData,
     QPointF,
     QSettings,
@@ -17,7 +18,7 @@ from PySide6.QtCore import (
     Qt,
     QUrl,
 )
-from PySide6.QtGui import QColor, QDropEvent, QPalette
+from PySide6.QtGui import QColor, QDropEvent, QHelpEvent, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -265,7 +266,11 @@ class QtUiTests(unittest.TestCase):
         self.assertTrue(cell.data(role.TextAlignmentRole) & Qt.AlignmentFlag.AlignRight)
         self.assertNotEqual(cell.data(role.FontRole).family(), table.font().family())
         self.assertIsNone(table.model().index(0, 0).data(role.FontRole))
-        self.assertEqual(cell.data(role.ToolTipRole), "0")
+        with patch("ui.widgets.data_table.QToolTip.showText") as show_text:
+            point = table.visualRect(cell).center()
+            event = QHelpEvent(QEvent.Type.ToolTip, point, point)
+            QApplication.sendEvent(table.viewport(), event)
+        self.assertEqual(show_text.call_args.args[1], "0")
         self.assertEqual(table.editTriggers(), table.EditTrigger.NoEditTriggers)
 
     def drop(self, selector, *paths):
@@ -361,7 +366,6 @@ class QtUiTests(unittest.TestCase):
                             self.assertGreaterEqual(size, 24)
 
     def test_table_is_painted_quickly_while_the_suppliers_answer(self):
-        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
         application = Application([], self.settings)
         self.addCleanup(application.window.deleteLater)
         application.window.show()
@@ -387,7 +391,7 @@ class QtUiTests(unittest.TestCase):
             done.set()
             for thread in threads:
                 thread.join()
-        # Around 0.02 s; with the default interval of Python, almost 1 s.
+        # About 2 ms; a model that answers from Python would take almost 1 s.
         self.assertLess(min(times), 0.4)
 
     def test_frequent_actions_have_no_animation(self):
