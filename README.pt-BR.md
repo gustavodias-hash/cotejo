@@ -1,6 +1,6 @@
 # Cotejo
 
-O Cotejo consulta estoque, preço e prazo em portais de fornecedores que não têm API, uma planilha por vez.
+O Cotejo consulta estoque, preço e prazo de uma planilha de itens em portais de fornecedores que não têm API.
 
 [English](README.md) · **Português**
 

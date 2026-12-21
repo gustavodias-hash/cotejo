@@ -1,6 +1,6 @@
 # Cotejo
 
-Cotejo looks up stock, price and lead time on supplier portals that have no API, one spreadsheet at a time.
+Cotejo looks up stock, price and lead time for a spreadsheet of items on supplier portals that have no API.
 
 **English** · [Português](README.pt-BR.md)
 
