@@ -27,6 +27,10 @@ from ui.widgets.status_bar import StatusBar
 
 # Pages with background jobs, which must end before the window closes.
 RUNNER_PAGES = ("lookup", "documents", "settings")
+# Painting a table asks Python for each cell. With the default of 5 ms, each
+# question waits for the threads of the suppliers and the window stops for almost
+# a second.
+SWITCH_INTERVAL = 0.0005
 
 
 class MainWindow(QMainWindow):
@@ -196,6 +200,7 @@ class Application:
     """Create the QApplication only when the program really starts."""
 
     def __init__(self, argv=None, settings=None):
+        sys.setswitchinterval(SWITCH_INTERVAL)
         self.qt_app = QApplication.instance()
         if self.qt_app is None:
             self.qt_app = QApplication(sys.argv if argv is None else argv)

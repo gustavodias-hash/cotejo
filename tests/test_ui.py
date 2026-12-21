@@ -1,20 +1,39 @@
 """Interface contracts: theme, navigation, accessibility and layout, offscreen."""
 
 import os
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, QPointF, QSettings, QSize, Qt, QUrl
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QMimeData,
+    QPointF,
+    QSettings,
+    QSize,
+    Qt,
+    QUrl,
+)
 from PySide6.QtGui import QColor, QDropEvent, QPalette
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QLineEdit,
+    QWidget,
+)
 
 from core.app_state import app_state
 from cotejo import __version__
 from demo.spreadsheets import DOCUMENTS, REPLENISHMENT, SAMPLES_DIRECTORY
 from services.spreadsheet_guard import TOO_MANY_ROWS
 from tests.qt_support import flush_deleted_widgets, wait_until
+from tests.support import use_fake_vault
 from ui.application import Application, MainWindow
 from ui.icons import ICON_SIZES, app_icon
 from ui.theme import (
@@ -322,6 +341,64 @@ class QtUiTests(unittest.TestCase):
             area = window.page_containers[page]
             self.assertEqual(area.verticalScrollBar().maximum(), 0, page)
             self.assertEqual(area.horizontalScrollBar().maximum(), 0, page)
+
+    def test_everything_that_can_be_clicked_is_large_enough(self):
+        """At least 24 x 24, the minimum of WCAG 2.2."""
+        use_fake_vault(self)
+        window = self.window()
+        selector = window.pages["lookup"].input_selector
+        selector.set_path(SAMPLES_DIRECTORY / DOCUMENTS)
+        wait_until(lambda: not selector.runner.busy)
+        for page, _text in (*PAGES[1:], PAGES[0]):
+            self.navigate(window, page)
+            for kind in (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit):
+                for widget in window.findChildren(kind):
+                    if widget.isVisible() and not isinstance(
+                        widget.parent(), (QAbstractSpinBox, QComboBox)
+                    ):
+                        with self.subTest(page=page, widget=widget.accessibleName()):
+                            size = min(widget.width(), widget.height())
+                            self.assertGreaterEqual(size, 24)
+
+    def test_table_is_painted_quickly_while_the_suppliers_answer(self):
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+        application = Application([], self.settings)
+        self.addCleanup(application.window.deleteLater)
+        application.window.show()
+        table = application.window.pages["lookup"].result.items_table
+        table.set_rows([["texto"] * len(table.columns)] * 200)
+        QApplication.processEvents()
+        done = threading.Event()
+
+        def work():
+            while not done.is_set():
+                sum(range(300))
+
+        threads = [threading.Thread(target=work) for _supplier in range(2)]
+        for thread in threads:
+            thread.start()
+        try:
+            times = []
+            for _painting in range(5):
+                started = time.perf_counter()
+                table.viewport().repaint()
+                times.append(time.perf_counter() - started)
+        finally:
+            done.set()
+            for thread in threads:
+                thread.join()
+        # Around 0.02 s; with the default interval of Python, almost 1 s.
+        self.assertLess(min(times), 0.4)
+
+    def test_frequent_actions_have_no_animation(self):
+        window = self.window()
+        for page, _text in (*PAGES[1:], PAGES[0]):
+            window.navigate(page)
+            QApplication.processEvents()
+            for animation in window.findChildren(QAbstractAnimation):
+                self.assertNotEqual(
+                    animation.state(), QAbstractAnimation.State.Running, page
+                )
 
     def test_window_fits_the_screen(self):
         window = self.window()
