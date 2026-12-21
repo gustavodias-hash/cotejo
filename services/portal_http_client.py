@@ -1,0 +1,358 @@
+"""HTTP session of one portal: login, search, pages and files, without a browser."""
+
+import time
+from dataclasses import dataclass
+from urllib.parse import urljoin, urlsplit
+
+import requests
+
+from services.http_policy import (
+    TEMPORARY_STATUSES,
+    may_repeat_error,
+    may_repeat_status,
+    retry_delay,
+    shared_limiter,
+)
+from services.portal_http_parser import (
+    HtmlNode,
+    find_login_form,
+    find_search_form,
+    parse_html,
+)
+
+HTTP_TIMEOUT = (10, 30)
+MAX_REDIRECTS = 10
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+
+
+class PortalHttpError(Exception):
+    def __init__(self, code="failed"):
+        super().__init__(code)
+        self.code = code
+
+
+class PortalHttpCancellationError(PortalHttpError):
+    pass
+
+
+class PortalHttpAuthenticationError(PortalHttpError):
+    pass
+
+
+class PortalHttpSessionError(PortalHttpError):
+    pass
+
+
+class PortalHttpSearchError(PortalHttpError):
+    pass
+
+
+class PortalHttpResourceError(PortalHttpError):
+    pass
+
+
+@dataclass(frozen=True)
+class PortalPage:
+    document: HtmlNode
+    url: str
+
+
+class PortalHttpClient:
+    def __init__(
+        self,
+        connection,
+        cancel_event=None,
+        on_retry=None,
+        session_factory=requests.Session,
+    ):
+        """``on_retry`` receives the reason, the next attempt, the limit and the wait."""
+        self._connection = connection
+        self._profile = connection.profile
+        self._limits = connection.profile.limits
+        self._limiter = shared_limiter(
+            connection.account.base_url, self._limits.requests_per_second
+        )
+        self._cancel_event = cancel_event
+        self._on_retry = on_retry
+        self._session_factory = session_factory
+        self._session = None
+        self._search_form = None
+        self._search_page_url = None
+
+    def start(self):
+        """Log in and find the search form described by the profile."""
+        self._check_cancellation()
+        self.close()
+        if not self._connection.ready:
+            raise PortalHttpAuthenticationError("not_configured")
+
+        self._session = self._session_factory()
+        try:
+            page = self._log_in()
+            search = self._profile.search
+            if search.path is not None:
+                url = urljoin(self._connection.account.base_url, search.path)
+                page = self._get_page(url, PortalHttpAuthenticationError)
+            form = find_search_form(page.document, search)
+            if form is None:
+                raise PortalHttpAuthenticationError("unexpected_page")
+            self._search_form = form
+            self._search_page_url = page.url
+        except Exception:
+            self.close()
+            raise
+
+    def search(self, term):
+        self._check_cancellation()
+        if self._session is None or self._search_form is None:
+            raise PortalHttpSessionError("not_started")
+
+        form = self._search_form
+        search = self._profile.search
+        if not (search.fixed_field_names | {search.term_field}) <= form.controls:
+            raise PortalHttpSearchError("incompatible_form")
+
+        method = self._effective_method(form, PortalHttpSearchError)
+        payload = self._build_payload(
+            form,
+            replacements={**dict(search.fixed_fields), search.term_field: term},
+        )
+        url = self._resolve_action(form, self._search_page_url, PortalHttpSearchError)
+        response = self._request_with_redirects(
+            method, url, payload, PortalHttpSearchError, repeatable=search.repeatable
+        )
+        page = self._read_page(response, PortalHttpSearchError)
+
+        # The form may carry a new token on each page.
+        updated_form = find_search_form(page.document, search)
+        if updated_form is not None:
+            self._search_form = updated_form
+            self._search_page_url = page.url
+        return page
+
+    def fetch_page(self, base_url, href):
+        url = self._same_origin_url(base_url, href)
+        return self._get_page(url, PortalHttpResourceError)
+
+    def fetch_bytes(self, base_url, href):
+        url = self._same_origin_url(base_url, href)
+        response = self._request_with_redirects(
+            "GET", url, None, PortalHttpResourceError
+        )
+        self._validate_status(response, PortalHttpResourceError)
+        return response.content
+
+    def close(self):
+        session = self._session
+        self._session = None
+        self._search_form = None
+        self._search_page_url = None
+        if session is not None:
+            session.close()
+
+    def _log_in(self):
+        login = self._profile.login
+        account = self._connection.account
+        login_page = self._get_login_page()
+        form = find_login_form(login_page.document, login)
+        if form is None:
+            raise PortalHttpAuthenticationError("unexpected_page")
+        if self._effective_method(form, PortalHttpAuthenticationError) != "POST":
+            raise PortalHttpAuthenticationError("unsupported_method")
+
+        payload = self._build_payload(
+            form,
+            replacements={
+                login.username_field: account.username,
+                login.password_field: account.password,
+            },
+        )
+        url = self._resolve_action(form, login_page.url, PortalHttpAuthenticationError)
+        response = self._request_with_redirects(
+            "POST", url, payload, PortalHttpAuthenticationError
+        )
+        if self._login_refused(response):
+            raise PortalHttpAuthenticationError("refused")
+        self._validate_status(response, PortalHttpAuthenticationError)
+        return PortalPage(parse_html(response.text), response.url)
+
+    def _get_login_page(self):
+        response = self._request_with_redirects(
+            "GET", self._connection.login_url, None, PortalHttpAuthenticationError
+        )
+        self._validate_status(response, PortalHttpAuthenticationError)
+        return PortalPage(parse_html(response.text), response.url)
+
+    def _login_refused(self, response):
+        login = self._profile.login
+        url = response.url.lower()
+        body = response.text.lower()
+        return (
+            response.status_code in {401, 403}
+            or any(part in url for part in login.failure_url_fragments)
+            or any(part in body for part in login.failure_text_fragments)
+        )
+
+    def _get_page(self, url, error_type):
+        response = self._request_with_redirects("GET", url, None, error_type)
+        return self._read_page(response, error_type)
+
+    def _read_page(self, response, error_type):
+        self._validate_status(response, error_type)
+        document = parse_html(response.text)
+        if find_login_form(document, self._profile.login) is not None:
+            raise PortalHttpSessionError("expired")
+        return PortalPage(document, response.url)
+
+    def _request_with_redirects(
+        self, method, url, payload, error_type, repeatable=False
+    ):
+        response = self._request(method, url, payload, error_type, repeatable)
+
+        for _ in range(MAX_REDIRECTS):
+            if response.status_code not in REDIRECT_STATUSES:
+                return response
+
+            location = response.headers.get("Location")
+            if not location:
+                raise error_type()
+            target_url = urljoin(response.url, location)
+            origin = self._get_origin(response.url)
+            target_origin = self._get_origin(target_url)
+            if origin is None or target_origin is None:
+                raise error_type()
+
+            method = self._next_method(method, response.status_code)
+            if method == "GET":
+                # The Location already carries any query it needs.
+                payload = None
+            elif target_origin != origin:
+                raise error_type("cross_origin")
+            response = self._request(
+                method, target_url, payload, error_type, repeatable
+            )
+
+        if response.status_code in REDIRECT_STATUSES:
+            raise error_type()
+        return response
+
+    def _request(self, method, url, payload, error_type, repeatable=False):
+        """Send one request, repeating it only when that is safe."""
+        repeatable = repeatable or method == "GET"
+        attempts = self._limits.max_attempts
+        for attempt in range(1, attempts + 1):
+            self._pause(self._limiter.reserve())
+            retry_after = None
+            try:
+                response = self._send(method, url, payload)
+            except requests.RequestException as exc:
+                self._check_cancellation()
+                if not may_repeat_error(exc, repeatable):
+                    raise error_type() from exc
+                if attempt == attempts:
+                    raise error_type("temporary") from exc
+                reason = (
+                    "tempo esgotado"
+                    if isinstance(exc, requests.Timeout)
+                    else "falha de conexão"
+                )
+            else:
+                self._check_cancellation()
+                status = response.status_code
+                if not may_repeat_status(status, repeatable) or attempt == attempts:
+                    return response
+                reason = f"resposta {status}"
+                retry_after = response.headers.get("Retry-After")
+
+            delay = retry_delay(attempt, self._limits.backoff_seconds, retry_after)
+            if self._on_retry is not None:
+                self._on_retry(reason, attempt + 1, attempts, delay)
+            self._pause(delay)
+        raise error_type("temporary")
+
+    def _send(self, method, url, payload):
+        if method == "GET":
+            arguments = {"params": payload} if payload else {}
+        else:
+            arguments = {"data": payload}
+        return self._session.request(
+            method, url, allow_redirects=False, timeout=HTTP_TIMEOUT, **arguments
+        )
+
+    def _pause(self, seconds):
+        """Wait without holding back an interruption."""
+        if self._cancel_event is None:
+            if seconds > 0:
+                time.sleep(seconds)
+            return
+        if seconds > 0:
+            self._cancel_event.wait(seconds)
+        self._check_cancellation()
+
+    def _check_cancellation(self):
+        if self._cancel_event is not None and self._cancel_event.is_set():
+            raise PortalHttpCancellationError("cancelled")
+
+    @staticmethod
+    def _validate_status(response, error_type):
+        if response.status_code in TEMPORARY_STATUSES:
+            raise error_type("temporary")
+        if response.status_code >= 400:
+            raise error_type()
+
+    @staticmethod
+    def _next_method(method, status):
+        if status == 303 or (status in {301, 302} and method == "POST"):
+            return "GET"
+        return method
+
+    @staticmethod
+    def _get_origin(url):
+        try:
+            parts = urlsplit(url)
+            scheme = parts.scheme.lower()
+            host = parts.hostname
+            if scheme not in {"http", "https"} or not host:
+                return None
+            default_port = 443 if scheme == "https" else 80
+            return scheme, host.lower(), parts.port or default_port
+        except ValueError:
+            return None
+
+    def _same_origin_url(self, base_url, href):
+        url = urljoin(base_url, href)
+        origin = self._get_origin(url)
+        if origin is None or origin != self._get_origin(base_url):
+            raise PortalHttpResourceError("cross_origin")
+        return url
+
+    def _resolve_action(self, form, current_url, error_type):
+        action = form.action
+        if form.submit is not None and form.submit.form_action is not None:
+            action = form.submit.form_action
+        url = urljoin(current_url, action) if action else current_url
+        origin = self._get_origin(url)
+        if origin is None or origin != self._get_origin(current_url):
+            raise error_type("cross_origin")
+        return url
+
+    @staticmethod
+    def _effective_method(form, error_type):
+        method = form.method
+        if form.submit is not None and form.submit.form_method is not None:
+            method = form.submit.form_method.strip().upper()
+        if method not in {"GET", "POST"}:
+            raise error_type("unsupported_method")
+        return method
+
+    @staticmethod
+    def _build_payload(form, replacements):
+        payload = [
+            (name, value)
+            for name, value in (*form.hidden_fields, *form.static_fields)
+            if name not in replacements
+        ]
+        payload.extend(replacements.items())
+        if form.submit is not None and form.submit.name:
+            payload.append((form.submit.name, form.submit.value))
+        return payload
