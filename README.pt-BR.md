@@ -21,7 +21,13 @@ No Windows de 64 bits, baixe o `.zip` da [última release](https://github.com/gu
 .\Cotejo.exe --demo
 ```
 
-O programa não é assinado, então o Windows pode mostrar um aviso na primeira vez. Para rodar pelo código-fonte, com Python 3.14:
+O programa não é assinado, então o Windows pode mostrar um aviso na primeira vez. Para conferir que o `.zip` foi gerado por este repositório, use a [GitHub CLI](https://cli.github.com/) na pasta do download:
+
+```powershell
+gh attestation verify (Get-Item Cotejo-*-windows-x64.zip) -R gustavodias-hash/cotejo
+```
+
+Para rodar pelo código-fonte, com Python 3.14:
 
 ```bash
 git clone https://github.com/gustavodias-hash/cotejo.git
@@ -71,6 +77,8 @@ O código de saída é 0 quando o lote termina, 1 quando falha, 2 quando um argu
 ## Configuração
 
 Para usar um portal real, copie o [.env.example](.env.example) para `.env` com o endereço e a conta, e descreva as páginas dele em um arquivo na pasta `profiles/`. As variáveis, as seções do perfil e o passo a passo estão em [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#configuration), em inglês. Para imprimir, é preciso Windows e [SumatraPDF](https://www.sumatrapdfreader.org/).
+
+O Cotejo não coleta nem envia dados ao autor, e as senhas ficam no Gerenciador de Credenciais do Windows ou no arquivo `.env` do seu próprio computador.
 
 ## Desenvolvimento
 

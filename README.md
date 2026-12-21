@@ -21,7 +21,13 @@ On 64-bit Windows, download the `.zip` from the [latest release](https://github.
 .\Cotejo.exe --demo
 ```
 
-The program is not signed, so Windows may show a warning the first time. To run it from the source code, with Python 3.14:
+The program is not signed, so Windows may show a warning the first time. To check that the `.zip` was built by this repository, use the [GitHub CLI](https://cli.github.com/) in the folder of the download:
+
+```powershell
+gh attestation verify (Get-Item Cotejo-*-windows-x64.zip) -R gustavodias-hash/cotejo
+```
+
+To run it from the source code, with Python 3.14:
 
 ```bash
 git clone https://github.com/gustavodias-hash/cotejo.git
@@ -71,6 +77,8 @@ It exits with 0 when the batch is complete, 1 when it fails, 2 when an argument 
 ## Configuration
 
 To use a real portal, copy [.env.example](.env.example) to `.env` with its address and account, and describe its pages in a file in `profiles/`. The variables, the sections of a profile and a step-by-step guide are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#configuration). Printing needs Windows and [SumatraPDF](https://www.sumatrapdfreader.org/).
+
+Cotejo does not collect data or send any to the author, and passwords stay in the Windows Credential Manager or in the `.env` file of your own computer.
 
 ## Development
 

@@ -135,6 +135,7 @@ class QtUiTests(unittest.TestCase):
         self.assertIn("Desenvolvido por", dialog.author.text())
         self.assertIn(f'href="{AUTHOR_URL}"', dialog.author.text())
         self.assertIn(f'href="{SOURCE_URL}"', dialog.source.text())
+        self.assertIn("não coleta nem envia dados", dialog.privacy.text())
         for text in (dialog.author, dialog.source):
             self.assertTrue(text.openExternalLinks())
         dialog.close_button.click()

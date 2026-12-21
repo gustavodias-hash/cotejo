@@ -9,6 +9,11 @@ from ui.theme import CONTROL, LIGHT_COLORS, SPACE, label
 from ui.widgets.links import AUTHOR_NAME, AUTHOR_URL, SOURCE_URL, link, link_label
 
 APP_NAME = "Cotejo"
+PRIVACY = (
+    "O Cotejo não coleta nem envia dados ao autor, e as senhas ficam no "
+    "Gerenciador de Credenciais do Windows ou no arquivo .env do seu próprio "
+    "computador."
+)
 
 
 class AboutDialog(QDialog):
@@ -27,6 +32,7 @@ class AboutDialog(QDialog):
         self.source = link_label(
             f"{link(SOURCE_URL, 'Código-fonte', colors)}  ·  Licença MIT"
         )
+        self.privacy = label(PRIVACY)
         self.close_button = QPushButton("Fechar")
         self.close_button.setMinimumHeight(CONTROL["button"])
         self.close_button.clicked.connect(self.close)
@@ -37,6 +43,8 @@ class AboutDialog(QDialog):
         texts.addWidget(
             label("Consulta estoque, preço e prazo em portais de fornecedores.")
         )
+        texts.addSpacing(SPACE["sm"])
+        texts.addWidget(self.privacy)
         texts.addSpacing(SPACE["sm"])
         texts.addWidget(self.author)
         texts.addWidget(self.source)
