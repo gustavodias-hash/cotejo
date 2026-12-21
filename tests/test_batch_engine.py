@@ -37,7 +37,8 @@ class BatchEngineTests(unittest.TestCase):
         calls = [call.args[0] for call in self.processor.process.call_args_list]
         self.assertEqual(calls, self.items)
         self.assertEqual(
-            [call.args[0] for call in self.progress.call_args_list], [25, 50, 75, 100]
+            [call.args for call in self.progress.call_args_list],
+            [(0, 4), (1, 4), (2, 4), (3, 4), (4, 4)],
         )
         self.resource.start.assert_called_once_with()
         self.resource.close.assert_called_once_with()
@@ -97,12 +98,10 @@ class OperationContextTests(unittest.TestCase):
                 with self.assertRaises(OperationCancelledError):
                     context.check_cancelled()
 
-    def test_progress_stays_between_0_and_100(self):
+    def test_progress_counts_items(self):
         emit = Mock()
-        context = OperationContext(emit)
-        for value in (-5, 40.7, 180):
-            context.progress(value)
-        self.assertEqual([call.args[1] for call in emit.call_args_list], [0, 40, 100])
+        OperationContext(emit).progress(37, 5000)
+        emit.assert_called_once_with("progress", (37, 5000))
 
 
 if __name__ == "__main__":

@@ -115,10 +115,10 @@ class OperationPage(RunnerPage):
         if not self._disposed:
             self.log_panel.append(entry)
 
-    @Slot(int)
-    def update_progress(self, value):
+    @Slot(int, int)
+    def update_progress(self, done, total):
         if not self._disposed:
-            self.operation.set_progress(value)
+            self.operation.set_progress(done, total)
 
     def set_status(self, text, role="neutral", state=None):
         """``state`` is the short text of the status bar."""
@@ -128,7 +128,7 @@ class OperationPage(RunnerPage):
     def launch(self, kind, job, status, measured=True):
         if not self.can_start():
             return False
-        self.operation.set_progress(0)
+        self.operation.set_progress(0, 0)
         self.operation.set_busy(True, measured)
         self.set_status(status, "info")
         started = super().launch(kind, job)
@@ -148,8 +148,6 @@ class OperationPage(RunnerPage):
     def finish_operation(self, outcome):
         had_focus = self._stopped_by_focus or self.operation.stop_button.hasFocus()
         self._stopped_by_focus = False
-        if outcome.status in ("completed", "empty"):
-            self.operation.set_progress(100)
         self.operation.set_busy(False)
         self.operation.execute_button.setEnabled(not self._disposing)
         if had_focus:

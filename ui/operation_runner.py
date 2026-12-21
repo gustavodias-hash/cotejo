@@ -28,7 +28,7 @@ def _execute(job, context, bridge, generation):
 
 class OperationRunner(QObject):
     log = Signal(object)
-    progress = Signal(int)
+    progress = Signal(int, int)
     item = Signal(object)
     finished = Signal(object)
 
@@ -99,7 +99,7 @@ class OperationRunner(QObject):
         if event == "log":
             self.log.emit(payload)
         elif event == "progress":
-            self.progress.emit(payload)
+            self.progress.emit(*payload)
         elif event == "item":
             self.item.emit(payload)
         elif event == "terminal":

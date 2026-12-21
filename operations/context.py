@@ -29,8 +29,9 @@ class OperationContext:
         self._emit = emit
         self._engine = None
 
-    def progress(self, value):
-        self._emit("progress", max(0, min(100, int(value))))
+    def progress(self, done, total):
+        """Count items: in a long batch, 1% would take too long to appear."""
+        self._emit("progress", (done, total))
 
     def item(self, result):
         """Deliver the result of one item before the batch ends."""

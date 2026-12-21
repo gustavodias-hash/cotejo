@@ -30,6 +30,7 @@ from tests.support import NetworkGuardMixin, use_fake_vault
 from ui.application import MainWindow
 from ui.operation_runner import OperationRunner
 from ui.theme import LIGHT_COLORS, ThemeManager
+from ui.widgets.operation_panel import OperationPanel
 
 SAMPLES = spreadsheets.SAMPLES_DIRECTORY
 
@@ -172,7 +173,9 @@ class LookupScreenTests(ScreenTestCase):
         self.assertTrue(summary.startswith("25 itens"), summary)
         self.assertIn("1 sem estoque", summary)
         self.assertEqual(len(result.items_table.texts()), 25)
-        self.assertEqual(self.screen.operation.progress.value(), 100)
+        operation = self.screen.operation
+        self.assertEqual(operation.progress.value(), operation.progress.maximum())
+        self.assertEqual(operation.count.text(), "25 de 25")
         self.assertEqual(self.opened, [])
         result.open_button.click()
         self.assertEqual(self.opened, [result.path])
@@ -508,6 +511,20 @@ class PasswordVaultScreenTests(ScreenTestCase):
         self.assertIsNone(row.remember.parent())
         self.assertIsNone(row.forget_button.parent())
         self.assertIn("arquivo .env", screen.password_note.text())
+
+
+class OperationPanelTests(unittest.TestCase):
+    def test_every_item_of_a_long_batch_moves_the_progress(self):
+        self.qt_app = QApplication.instance() or QApplication([])
+        panel = OperationPanel(lambda: None, lambda: None)
+        self.addCleanup(panel.deleteLater)
+        self.assertEqual(panel.count.text(), "")
+        # From 0 to 0 the bar would show an endless animation.
+        self.assertGreater(panel.progress.maximum(), 0)
+        for done in (0, 1, 2):
+            panel.set_progress(done, 5000)
+            self.assertEqual(panel.progress.value(), done)
+            self.assertEqual(panel.count.text(), f"{done} de 5.000")
 
 
 class OperationRunnerTests(unittest.TestCase):

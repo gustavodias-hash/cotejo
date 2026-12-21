@@ -21,7 +21,7 @@ class BatchEngine:
         resource,
         processor,
         log: ActivityLog,
-        progress: Callable[[int], None],
+        progress: Callable[[int, int], None],
         cancel_exceptions: tuple[type[Exception], ...] = (),
         fatal_exceptions: tuple[type[Exception], ...] = (),
     ):
@@ -43,12 +43,13 @@ class BatchEngine:
             if not self.stop_requested:
                 self.resource.start()
                 self.processor.start()
+                self.progress(0, len(items))
             for item in items:
                 if self.stop_requested:
                     break
                 self._process(item)
                 self.processed += 1
-                self.progress(self.processed * 100 // len(items))
+                self.progress(self.processed, len(items))
         except self.cancel_exceptions:
             self.stop_requested = True
         finally:
