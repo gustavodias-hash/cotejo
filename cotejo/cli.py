@@ -8,14 +8,16 @@ import argparse
 import signal
 import sys
 import threading
+from collections.abc import Sequence
 from pathlib import Path
+from types import FrameType
 
 from config.profile import ProfileError
 from config.settings import ApplicationSettings
 from core.activity_log import LogEntry, export_log
 from core.i18n import Language, text
 from operations.context import OperationContext, Outcome
-from operations.lookup import BatchRequest, run_batch
+from operations.lookup import BatchRequest, BatchResult, run_batch
 
 EXIT_CODES = {"completed": 0, "error": 1, "cancelled": 130}
 CONFIGURATION_ERROR = 2
@@ -28,14 +30,15 @@ STOP_SIGNALS = tuple(
 )
 
 
-def requested_language(argv=None):
+def requested_language(argv: Sequence[str] | None = None) -> str | None:
     """Find ``--lang`` before the real parser, whose help is in that language."""
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--lang", nargs="?")
-    return parser.parse_known_args(argv)[0].lang
+    language: str | None = parser.parse_known_args(argv)[0].lang
+    return language
 
 
-def parse_arguments(argv=None):
+def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m cotejo",
         description=text("cli.description"),
@@ -60,7 +63,7 @@ def parse_arguments(argv=None):
     return arguments
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -85,13 +88,13 @@ def main(argv=None):
             portals.stop()
 
 
-def _run(arguments, settings):
+def _run(arguments: argparse.Namespace, settings: ApplicationSettings) -> int:
     typed = [name.strip() for name in arguments.profiles.split(",") if name.strip()]
     names = typed or settings.selected_profiles()
-    entries = []
+    entries: list[LogEntry] = []
 
-    def receive(event, payload):
-        if event == "log":
+    def receive(event: str, payload: object) -> None:
+        if event == "log" and isinstance(payload, LogEntry):
             entries.append(payload)
             _print_entry(payload)
 
@@ -114,14 +117,16 @@ def _run(arguments, settings):
     return EXIT_CODES[outcome.status]
 
 
-def _run_until_done(context, request) -> Outcome:
+def _run_until_done(
+    context: OperationContext, request: BatchRequest
+) -> Outcome[BatchResult]:
     """Work in a thread, so the main one is always free to receive a signal."""
-    outcomes = []
+    outcomes: list[Outcome[BatchResult]] = []
     worker = threading.Thread(
         target=lambda: outcomes.append(run_batch(context, request)), name="batch"
     )
 
-    def request_stop(_signal, _frame):
+    def request_stop(_signal: int, _frame: FrameType | None) -> None:
         if not context.cancel_event.is_set():
             context.cancel()
             context.log.warning(text("cli.stopping"))
@@ -137,6 +142,6 @@ def _run_until_done(context, request) -> Outcome:
     return outcomes[0]
 
 
-def _print_entry(entry: LogEntry):
+def _print_entry(entry: LogEntry) -> None:
     # One write per line: the suppliers answer in different threads.
     print(f"{entry}\n", end="", flush=True)
