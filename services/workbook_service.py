@@ -1,20 +1,24 @@
 """Result workbook: summary, items, comparison and changes."""
 
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import TypedDict
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
 
 from core.changes import Change, ChangeKind, Highlight
+from core.comparison import Comparison
 from core.i18n import format_moment, text
-from core.models import OfferStatus
+from core.models import Offer, OfferStatus
 from core.results import ItemResult, Situation
 
 MONEY = '"R$" #,##0.00'
@@ -23,9 +27,18 @@ MAXIMUM_COLUMN_WIDTH = 60
 
 _HEADER_FONT = Font(bold=True, color="FFFFFF")
 _HEADER_FILL = PatternFill("solid", fgColor="1D4F7C")
-_RED = {"font": Font(color="8E1B26"), "fill": PatternFill(bgColor="F9D7DA")}
-_AMBER = {"font": Font(color="6B4300"), "fill": PatternFill(bgColor="FCE8B8")}
-_GREEN = {"font": Font(color="0F5B36"), "fill": PatternFill(bgColor="CDEEDC")}
+
+
+class _Style(TypedDict):
+    font: Font
+    fill: PatternFill
+
+
+_RED: _Style = {"font": Font(color="8E1B26"), "fill": PatternFill(bgColor="F9D7DA")}
+_AMBER: _Style = {"font": Font(color="6B4300"), "fill": PatternFill(bgColor="FCE8B8")}
+_GREEN: _Style = {"font": Font(color="0F5B36"), "fill": PatternFill(bgColor="CDEEDC")}
+
+type Cell = str | int | Decimal | None
 
 # Keys of the titles, which are written in the language in use.
 ITEM_COLUMNS = (
@@ -87,7 +100,7 @@ class RunReport:
     notice: str = ""
 
     @property
-    def situations(self) -> Counter:
+    def situations(self) -> Counter[Situation]:
         return Counter(result.situation for result in self.results)
 
     @property
@@ -95,14 +108,14 @@ class RunReport:
         return sum(result.item.below_minimum for result in self.results)
 
 
-def write_workbook(report: RunReport, path) -> Path:
+def write_workbook(report: RunReport, path: str | Path) -> Path:
     """Write the workbook and return its path.
 
     When the file is open in another program, a name with the time is used, so
     a scheduled run never loses its result.
     """
     workbook = Workbook()
-    _write_summary(workbook.active, report)
+    _write_summary(workbook.worksheets[0], report)
     _write_items(workbook.create_sheet(text("workbook.items")), report.results)
     _write_comparison(
         workbook.create_sheet(text("workbook.comparison")), report.results
@@ -121,14 +134,14 @@ def write_workbook(report: RunReport, path) -> Path:
     return path
 
 
-def _write_summary(sheet, report):
+def _write_summary(sheet: Worksheet, report: RunReport) -> None:
     sheet.title = text("workbook.summary")
     situations = report.situations
     previous = report.previous_run
     batch = "summary.stopped" if report.interrupted else "summary.complete"
     out_of_stock = Situation.OUT_OF_STOCK.label
     below_minimum = text("summary.below_minimum")
-    rows = [
+    rows: list[tuple[Cell, ...]] = [
         (text("summary.run"), format_moment(report.started_at)),
         (text("summary.input"), report.input_name),
         (text("summary.suppliers"), ", ".join(report.suppliers)),
@@ -152,7 +165,7 @@ def _write_summary(sheet, report):
         _add_rule(sheet, f"A{line}:B{line}", f"$B${line}>0", style)
 
 
-def _write_items(sheet, results):
+def _write_items(sheet: Worksheet, results: Sequence[ItemResult]) -> None:
     rows = []
     for result in results:
         item = result.item
@@ -208,7 +221,7 @@ def _write_items(sheet, results):
         )
 
 
-def _write_comparison(sheet, results):
+def _write_comparison(sheet: Worksheet, results: Sequence[ItemResult]) -> None:
     rows = []
     for result in results:
         item = result.item
@@ -220,7 +233,9 @@ def _write_comparison(sheet, results):
                     offer.sku or item.sku,
                     offer.description or item.description,
                     offer.supplier_label,
-                    offer.matched_by.label if offer.found else status_text(offer),
+                    offer.matched_by.label
+                    if offer.found and offer.matched_by is not None
+                    else status_text(offer),
                     offer.stock,
                     " | ".join(f"{w.name}: {w.quantity}" for w in offer.warehouses),
                     offer.price,
@@ -252,7 +267,7 @@ def _write_comparison(sheet, results):
         )
 
 
-def best_label(comparison, offer):
+def best_label(comparison: Comparison, offer: Offer) -> str:
     """Say in what one offer wins, also used by the table of the screen."""
     price = offer is comparison.best_price
     lead_time = offer is comparison.best_lead_time
@@ -263,12 +278,12 @@ def best_label(comparison, offer):
     return text("result.lead_time") if lead_time else ""
 
 
-def status_text(offer):
+def status_text(offer: Offer) -> str:
     """Say why a supplier has no offer, also used by the table of the screen."""
     return text(_STATUS_KEYS[offer.status])
 
 
-def _write_changes(sheet, report):
+def _write_changes(sheet: Worksheet, report: RunReport) -> None:
     rows = [
         (
             change.item,
@@ -305,7 +320,12 @@ def _write_changes(sheet, report):
         _add_rule(sheet, cells, f"OR({tests})", style)
 
 
-def _write_table(sheet, columns, rows, formats=None):
+def _write_table(
+    sheet: Worksheet,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Cell]],
+    formats: Mapping[str, str] | None = None,
+) -> None:
     """``columns`` and ``formats`` use the keys of the titles."""
     formats = formats or {}
     titles = [text(key) for key in columns]
@@ -320,13 +340,14 @@ def _write_table(sheet, columns, rows, formats=None):
         for column, value in enumerate(row, 1):
             if value is None or value == "":
                 continue
-            cell = sheet.cell(number, column)
             if isinstance(value, str):
                 # Portal text is never a formula, even when it starts with "=".
-                cell.value = ILLEGAL_CHARACTERS_RE.sub("", value)
+                plain = ILLEGAL_CHARACTERS_RE.sub("", value)
+                cell = sheet.cell(number, column, plain)
                 cell.data_type = "s"
             else:
-                cell.value = float(value) if isinstance(value, Decimal) else value
+                amount = float(value) if isinstance(value, Decimal) else value
+                cell = sheet.cell(number, column, amount)
             number_format = formats.get(columns[column - 1])
             if number_format:
                 cell.number_format = number_format
@@ -340,9 +361,10 @@ def _write_table(sheet, columns, rows, formats=None):
         sheet.auto_filter.ref = f"A1:{get_column_letter(len(titles))}{len(rows) + 1}"
 
 
-def _column_letters(columns):
+def _column_letters(columns: Sequence[str]) -> dict[str, str]:
     return {key: get_column_letter(i) for i, key in enumerate(columns, 1)}
 
 
-def _add_rule(sheet, cells, formula, style):
-    sheet.conditional_formatting.add(cells, FormulaRule(formula=[formula], **style))
+def _add_rule(sheet: Worksheet, cells: str, formula: str, style: _Style) -> None:
+    rule = FormulaRule(formula=[formula], **style)  # type: ignore[no-untyped-call]  # openpyxl does not type it
+    sheet.conditional_formatting.add(cells, rule)

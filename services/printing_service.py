@@ -21,7 +21,7 @@ try:
     import win32print
 except ImportError:
     # pywin32 exists only on Windows; printing_supported() reports it.
-    win32print = None
+    win32print = None  # type: ignore[assignment]  # a module that may be missing
 
 logger = logging.getLogger(__name__)
 
@@ -54,28 +54,28 @@ _FAILURE_KEYS = {
 
 
 class PrintingError(Exception):
-    def __init__(self, reason, message=None):
+    def __init__(self, reason: PrintFailureReason, message: str | None = None) -> None:
         self.reason = reason
         super().__init__(message or failure_message(reason))
 
 
-def failure_message(reason):
+def failure_message(reason: PrintFailureReason) -> str:
     return text(_FAILURE_KEYS[reason])
 
 
-def _printing_error(reason):
+def _printing_error(reason: PrintFailureReason) -> PrintingError:
     return PrintingError(reason, failure_message(reason))
 
 
-def printing_supported():
+def printing_supported() -> bool:
     return sys.platform == "win32" and win32print is not None
 
 
-def _normalize_path(path):
+def _normalize_path(path: str | Path) -> str:
     return os.path.abspath(os.path.expanduser(os.path.expandvars(str(path).strip())))
 
 
-def _common_sumatra_paths():
+def _common_sumatra_paths() -> list[str]:
     candidates = []
     seen = set()
 
@@ -93,7 +93,7 @@ def _common_sumatra_paths():
     return candidates
 
 
-def resolve_print_executable(configured_path=None):
+def resolve_print_executable(configured_path: str | Path | None = None) -> str:
     try:
         if configured_path is None:
             configured_path = getattr(app_state.settings, "sumatra_path", None)
@@ -123,7 +123,7 @@ def resolve_print_executable(configured_path=None):
         raise _printing_error(PrintFailureReason.EXECUTION) from exc
 
 
-def list_printers():
+def list_printers() -> list[str]:
     if not printing_supported():
         return []
 
@@ -136,7 +136,7 @@ def list_printers():
     return printers
 
 
-def get_default_printer():
+def get_default_printer() -> str | None:
     if not printing_supported():
         return None
 
@@ -146,7 +146,7 @@ def get_default_printer():
         return None
 
 
-def extract_first_page(content, destination):
+def extract_first_page(content: bytes, destination: str | Path) -> bool:
     """Write the first page of a PDF to ``destination``, scaled to fit A4.
 
     The content comes from a portal, so it may be damaged or hostile. Return
@@ -175,11 +175,11 @@ def extract_first_page(content, destination):
 
 
 def print_pdf(
-    pdf_path,
-    printer=None,
-    executable_path=None,
-    timeout=PRINT_TIMEOUT_SECONDS,
-):
+    pdf_path: str,
+    printer: str | None = None,
+    executable_path: str | Path | None = None,
+    timeout: float = PRINT_TIMEOUT_SECONDS,
+) -> bool:
     """Send a PDF to a Windows printer through SumatraPDF."""
     if not printing_supported():
         raise _printing_error(PrintFailureReason.UNSUPPORTED_PLATFORM)
@@ -227,7 +227,7 @@ def print_pdf(
         raise _printing_error(PrintFailureReason.EXECUTION) from exc
 
 
-def pdf_file_name(name):
+def pdf_file_name(name: str) -> str:
     """Build a plain file name that cannot leave the chosen folder."""
     slug = re.sub(r"[^a-z0-9]+", "-", comparable(name)).strip("-")
     return f"{slug or text('file.document')}.pdf"

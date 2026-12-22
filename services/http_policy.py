@@ -2,6 +2,7 @@
 
 import threading
 import time
+from collections.abc import Callable
 
 import requests
 
@@ -16,17 +17,19 @@ REFUSED_STATUSES = frozenset({429})
 class RateLimiter:
     """Space requests evenly; each caller reserves its own time slot."""
 
-    def __init__(self, requests_per_second, clock=time.monotonic):
+    def __init__(
+        self, requests_per_second: float, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._interval = 1 / requests_per_second
         self._clock = clock
         self._next_slot = 0.0
         self._lock = threading.Lock()
 
-    def set_rate(self, requests_per_second):
+    def set_rate(self, requests_per_second: float) -> None:
         with self._lock:
             self._interval = 1 / requests_per_second
 
-    def reserve(self):
+    def reserve(self) -> float:
         """Return how many seconds to wait before sending the request."""
         with self._lock:
             now = self._clock()
@@ -35,11 +38,11 @@ class RateLimiter:
             return slot - now
 
 
-_shared_limiters = {}
+_shared_limiters: dict[str, RateLimiter] = {}
 _shared_limiters_lock = threading.Lock()
 
 
-def shared_limiter(portal, requests_per_second):
+def shared_limiter(portal: str, requests_per_second: float) -> RateLimiter:
     """Return one limiter per portal, so two screens cannot add up their rates."""
     with _shared_limiters_lock:
         limiter = _shared_limiters.get(portal)
@@ -50,12 +53,12 @@ def shared_limiter(portal, requests_per_second):
         return limiter
 
 
-def may_repeat_status(status, repeatable):
+def may_repeat_status(status: int, repeatable: bool) -> bool:
     """A POST that may have had an effect is repeated only if it was refused."""
     return status in (TEMPORARY_STATUSES if repeatable else REFUSED_STATUSES)
 
 
-def may_repeat_error(error, repeatable):
+def may_repeat_error(error: Exception, repeatable: bool) -> bool:
     """Without a connection the request never left, so it is always repeatable."""
     if isinstance(error, requests.ConnectTimeout):
         return True
@@ -71,11 +74,14 @@ def may_repeat_error(error, repeatable):
     )
 
 
-def retry_delay(attempt, backoff_seconds, retry_after=None):
+def retry_delay(
+    attempt: int, backoff_seconds: float, retry_after: str | None = None
+) -> float:
     """Double the wait at each attempt, or follow the Retry-After header."""
-    delay = backoff_seconds * 2 ** (attempt - 1)
-    try:
-        delay = max(delay, float(retry_after))
-    except TypeError, ValueError:  # missing, or a date instead of seconds
-        pass
+    delay: float = backoff_seconds * 2 ** (attempt - 1)
+    if retry_after is not None:
+        try:
+            delay = max(delay, float(retry_after))
+        except ValueError:  # a date instead of seconds
+            pass
     return min(delay, MAXIMUM_WAIT_SECONDS)

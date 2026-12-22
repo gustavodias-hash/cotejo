@@ -2,12 +2,15 @@
 
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 
 from core.changes import Change, ChangeKind, SavedOffer, offer_key
+from core.results import ItemResult
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +31,9 @@ class SavedRun:
     result_path: str = ""
 
 
-def collect_offers(results):
+def collect_offers(
+    results: Iterable[ItemResult],
+) -> dict[tuple[str, str], SavedOffer]:
     """Keep only what the next run needs to compare."""
     return {
         offer_key(result, offer): SavedOffer(offer.price, offer.stock)
@@ -39,10 +44,10 @@ def collect_offers(results):
 
 
 class HistoryService:
-    def __init__(self, data_directory):
+    def __init__(self, data_directory: str | Path) -> None:
         self.directory = Path(data_directory) / "history"
 
-    def save(self, run: SavedRun):
+    def save(self, run: SavedRun) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self.directory / f"run-{run.started_at:%Y%m%d-%H%M%S-%f}.json"
         text = json.dumps(_to_json(run), ensure_ascii=False, indent=1)
@@ -72,7 +77,7 @@ class HistoryService:
         return next((run for run in self.list_runs() if run.status == COMPLETED), None)
 
 
-def _to_json(run):
+def _to_json(run: SavedRun) -> dict[str, object]:
     return {
         "started_at": run.started_at.isoformat(),
         "status": run.status,
@@ -102,7 +107,7 @@ def _to_json(run):
     }
 
 
-def _from_json(data):
+def _from_json(data: Any) -> SavedRun:  # any JSON; list_runs drops a wrong shape
     return SavedRun(
         started_at=datetime.fromisoformat(data["started_at"]),
         status=data["status"],

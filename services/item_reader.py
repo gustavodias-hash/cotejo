@@ -1,10 +1,12 @@
 """Read the items of an XLSX, XLS or ODS spreadsheet."""
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from numbers import Real
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 
@@ -20,7 +22,11 @@ from services.spreadsheet_guard import (
     too_many_rows,
 )
 
-ENGINES = {".xlsx": "openpyxl", ".xls": "xlrd", ".ods": "odf"}
+ENGINES: dict[str, Literal["openpyxl", "xlrd", "odf"]] = {
+    ".xlsx": "openpyxl",
+    ".xls": "xlrd",
+    ".ods": "odf",
+}
 HEADER_SEARCH_ROWS = 20
 
 _IDENTITY = ("ean", "sku", "description")
@@ -59,11 +65,11 @@ class ItemSheet:
     warnings: tuple[str, ...]
 
 
-def read_items(path) -> ItemSheet:
+def read_items(path: str | Path) -> ItemSheet:
     frame = _read_frame(path)
     header, columns, separators = _find_header(frame)
     items = []
-    warnings = []
+    warnings: list[str] = []
     # One pandas object per row would be slow in a long list.
     rows = frame[list(columns.values())].iloc[header + 1 :]
     for index, row in enumerate(rows.itertuples(index=False, name=None), header + 1):
@@ -76,7 +82,7 @@ def read_items(path) -> ItemSheet:
     return ItemSheet(tuple(items), tuple(warnings))
 
 
-def _read_frame(path):
+def _read_frame(path: str | Path) -> pd.DataFrame:
     engine = ENGINES.get(Path(path).suffix.lower())
     if engine is None:
         raise ItemSheetError(text("sheet.wrong_type"))
@@ -97,7 +103,7 @@ def _read_frame(path):
     return frame
 
 
-def _accepted_names(column):
+def _accepted_names(column: str) -> list[tuple[str, Language]]:
     """List each name with its language; the ones of the catalogs come first."""
     names = [
         (comparable(texts[f"column.{column}"]), language)
@@ -108,14 +114,17 @@ def _accepted_names(column):
     return names
 
 
-def _find_header(frame):
+def _find_header(
+    frame: pd.DataFrame,
+) -> tuple[int, dict[str, int], dict[str, str]]:
     """Return the row of the names, the place of each one and its separator."""
     accepted = {
         column: _accepted_names(column) for column in (*_IDENTITY, *_QUANTITIES)
     }
     for index in range(min(HEADER_SEARCH_ROWS, len(frame))):
         titles = [comparable(value) for value in frame.iloc[index]]
-        columns, separators = {}, {}
+        columns: dict[str, int] = {}
+        separators: dict[str, str] = {}
         for column, names in accepted.items():
             for name, language in names:
                 if name in titles:
@@ -127,7 +136,12 @@ def _find_header(frame):
     raise ItemSheetError(text("sheet.no_column"))
 
 
-def _read_item(line, cells, separators, warnings):
+def _read_item(
+    line: int,
+    cells: Mapping[str, object],
+    separators: Mapping[str, str],
+    warnings: list[str],
+) -> Item | None:
     ean_cell = cells.get("ean")
     ean = normalize_ean(ean_cell)
     sku = _read_text(cells.get("sku"))
@@ -150,21 +164,26 @@ def _read_item(line, cells, separators, warnings):
     return Item(line, ean, sku, description, ean_rejected=rejected, **quantities)
 
 
-def _is_blank(value):
-    return value is None or pd.isna(value) or not str(value).strip()
+def _is_blank(value: object) -> bool:
+    return value is None or bool(pd.isna(value)) or not str(value).strip()
 
 
-def _read_text(value):
+def _read_text(value: object) -> str:
     if _is_blank(value):
         return ""
-    if isinstance(value, Real) and value == int(value):
-        return str(int(value))
+    if isinstance(value, Real):
+        # Every real number of Python and of NumPy has __int__.
+        whole = int(value)  # type: ignore[call-overload]  # not in the stub of Real
+        if value == whole:
+            return str(whole)
     return str(value).strip()
 
 
-def _read_quantity(value, decimal_separator):
-    if _is_blank(value) or isinstance(value, bool):
+def _read_quantity(value: object, decimal_separator: str | None) -> Decimal | None:
+    # A column that has a value also has a separator.
+    if _is_blank(value) or isinstance(value, bool) or decimal_separator is None:
         return None
+    number: Decimal | None
     if isinstance(value, Real):
         number = Decimal(str(value))
     else:

@@ -3,6 +3,7 @@
 from core.i18n import text
 from core.models import Item, Offer, OfferStatus, Warehouse
 from services.number_parser import parse_decimal, parse_integer
+from services.portal_http_parser import HtmlNode
 from services.portal_service import PortalService
 
 
@@ -39,10 +40,10 @@ class SupplierPortalService(PortalService):
             contact=document.value(details.contact),
         )
 
-    def empty_offer(self, status):
+    def empty_offer(self, status: OfferStatus) -> Offer:
         return Offer(self.profile.name, self.label, status)
 
-    def _read_warehouses(self, document):
+    def _read_warehouses(self, document: HtmlNode) -> tuple[Warehouse, ...]:
         details = self.profile.details
         warehouses = []
         for node in document.select_all(details.warehouse):

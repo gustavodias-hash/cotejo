@@ -9,6 +9,7 @@ import posixpath
 import re
 import zipfile
 from pathlib import Path
+from typing import NoReturn
 from xml.parsers import expat
 
 from core.i18n import text
@@ -37,11 +38,11 @@ class _EnoughError(Exception):
     """The first sheet has ended, so the rest of the XML does not matter."""
 
 
-def too_many_rows():
+def too_many_rows() -> str:
     return text("sheet.too_many_rows", thousands=MAXIMUM_ROWS // 1000)
 
 
-def check_spreadsheet(path):
+def check_spreadsheet(path: str | Path) -> None:
     """Refuse a spreadsheet that is too big; the content is not validated here."""
     path = Path(path)
     if path.stat().st_size > MAXIMUM_FILE_MEGABYTES * MEGABYTE:
@@ -74,30 +75,30 @@ def check_spreadsheet(path):
 class _Counter:
     """Follow the last row and the last column that have a value."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.row = 0
         self.widest = 0
 
-    def add(self, row, column):
+    def add(self, row: int, column: int) -> None:
         self.widest = max(self.widest, column)
         if row > MAXIMUM_ROWS:
             raise SpreadsheetLimitError(too_many_rows())
         if row * self.widest > MAXIMUM_CELLS:
             raise SpreadsheetLimitError(text("sheet.too_many_columns"))
 
-    def start(self, name, attributes):
+    def start(self, name: str, attributes: dict[str, str]) -> None:
         raise NotImplementedError
 
-    def end(self, name):
+    def end(self, name: str) -> None:
         pass
 
 
 class _XlsxCounter(_Counter):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.column = 0
 
-    def start(self, name, attributes):
+    def start(self, name: str, attributes: dict[str, str]) -> None:
         if name == f"{_SHEET} row":
             # Never back, so repeated numbers cannot hide rows.
             self.row = max(self.row + 1, int(attributes.get("r", 0)))
@@ -114,13 +115,13 @@ class _XlsxCounter(_Counter):
 class _OdsCounter(_Counter):
     """Blank rows and cells count only when a value comes after them."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.repeat = 1
         self.column = 0
         self.last_value = 0
 
-    def start(self, name, attributes):
+    def start(self, name: str, attributes: dict[str, str]) -> None:
         if name == f"{_TABLE} table-row":
             self.repeat = _repeat(attributes, "rows")
             self.column = self.last_value = 0
@@ -129,7 +130,7 @@ class _OdsCounter(_Counter):
             if f"{_OFFICE} value-type" in attributes:
                 self.last_value = self.column
 
-    def end(self, name):
+    def end(self, name: str) -> None:
         if name == f"{_TABLE} table-row":
             self.row += self.repeat
             if self.last_value:
@@ -141,19 +142,19 @@ class _OdsCounter(_Counter):
 class _Collector:
     """Keep the attributes of one kind of element."""
 
-    def __init__(self, tag):
+    def __init__(self, tag: str) -> None:
         self.tag = tag
-        self.found = []
+        self.found: list[dict[str, str]] = []
 
-    def start(self, name, attributes):
+    def start(self, name: str, attributes: dict[str, str]) -> None:
         if name.rpartition(" ")[2] == self.tag:
             self.found.append(attributes)
 
-    def end(self, name):
+    def end(self, name: str) -> None:
         pass
 
 
-def _first_sheet(archive):
+def _first_sheet(archive: zipfile.ZipFile) -> str | None:
     """Return the entry of the first sheet, the only one that is read."""
     names = set(archive.namelist())
     if not {"xl/workbook.xml", "xl/_rels/workbook.xml.rels"} <= names:
@@ -175,7 +176,7 @@ def _first_sheet(archive):
     return None
 
 
-def _scan(archive, name, reader):
+def _scan(archive: zipfile.ZipFile, name: str, reader: _Counter | _Collector) -> None:
     parser = expat.ParserCreate(namespace_separator=" ")
     parser.StartElementHandler = reader.start
     parser.EndElementHandler = reader.end
@@ -189,16 +190,16 @@ def _scan(archive, name, reader):
             pass
 
 
-def _refuse_doctype(*_arguments):
+def _refuse_doctype(*_arguments: object) -> NoReturn:
     """No spreadsheet program writes one, and it could define endless entities."""
     raise ValueError("DOCTYPE in a spreadsheet")
 
 
-def _repeat(attributes, kind):
+def _repeat(attributes: dict[str, str], kind: str) -> int:
     return max(0, int(attributes.get(f"{_TABLE} number-{kind}-repeated", 1)))
 
 
-def _column_number(letters):
+def _column_number(letters: str) -> int:
     number = 0
     for letter in letters:
         number = number * 26 + ord(letter) - ord("A") + 1

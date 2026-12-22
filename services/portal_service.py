@@ -1,11 +1,15 @@
 """Steps shared by the supplier and the documents portals."""
 
 import logging
+import threading
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
 import requests
 
+from config.settings import Connection
+from core.activity_log import ActivityLog
 from core.gtin import normalize_ean
 from core.i18n import format_number, text
 from core.models import Item, MatchedBy
@@ -19,6 +23,7 @@ from services.portal_http_client import (
     PortalHttpSessionError,
     PortalPage,
 )
+from services.portal_http_parser import HtmlNode
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +59,7 @@ _SIZES = {"portal.page_too_large": "page", "portal.pdf_too_large": "file"}
 class PortalServiceError(Exception):
     """A message ready for the log; ``fatal`` ends the use of the portal."""
 
-    def __init__(self, message, fatal=False):
+    def __init__(self, message: str, fatal: bool = False) -> None:
         super().__init__(message)
         self.fatal = fatal
 
@@ -83,8 +88,12 @@ class _Row:
 
 class PortalService:
     def __init__(
-        self, connection, log, cancel_event=None, session_factory=requests.Session
-    ):
+        self,
+        connection: Connection,
+        log: ActivityLog,
+        cancel_event: threading.Event | None = None,
+        session_factory: Callable[[], requests.Session] = requests.Session,
+    ) -> None:
         self.profile = connection.profile
         self.label = connection.profile.label
         self.log = log
@@ -95,11 +104,11 @@ class PortalService:
             session_factory=session_factory,
         )
 
-    def start(self):
+    def start(self) -> None:
         with self._translated_errors():
             self._client.start()
 
-    def close(self):
+    def close(self) -> None:
         try:
             self._client.close()
         except Exception:
@@ -124,7 +133,9 @@ class PortalService:
         with self._translated_errors():
             return self._client.fetch_page(match.page_url, match.href)
 
-    def _find_by(self, matched_by, term, item):
+    def _find_by(
+        self, matched_by: MatchedBy, term: str, item: Item
+    ) -> ProductMatch | None:
         with self._translated_errors():
             page = self._client.search(term)
             for number in range(MAX_RESULT_PAGES):
@@ -151,7 +162,7 @@ class PortalService:
                 page = self._client.fetch_page(page.url, next_href)
         return None
 
-    def _read_rows(self, document):
+    def _read_rows(self, document: HtmlNode) -> list[_Row]:
         search = self.profile.search
         rows = []
         for node in document.select_all(search.result):
@@ -167,23 +178,25 @@ class PortalService:
                 )
         return rows
 
-    def _next_page(self, document):
+    def _next_page(self, document: HtmlNode) -> str | None:
         selector = self.profile.search.next_page
         return (document.value(selector) or None) if selector is not None else None
 
     @classmethod
-    def _is_exact(cls, row, matched_by, term, item):
+    def _is_exact(cls, row: _Row, matched_by: MatchedBy, term: str, item: Item) -> bool:
         if matched_by == MatchedBy.EAN:
             return row.ean == term
         found = row.sku if matched_by == MatchedBy.SKU else row.description
         return comparable(found) == comparable(term) and cls._same_ean(row, item)
 
     @staticmethod
-    def _same_ean(row, item):
+    def _same_ean(row: _Row, item: Item) -> bool:
         """Refuse a product whose EAN contradicts the one in the spreadsheet."""
         return not item.ean or not row.ean or row.ean == item.ean
 
-    def _log_retry(self, reason, attempt, attempts, delay):
+    def _log_retry(
+        self, reason: str, attempt: int, attempts: int, delay: float
+    ) -> None:
         self.log.warning(
             text(
                 "portal.retry",
@@ -195,14 +208,14 @@ class PortalService:
             )
         )
 
-    def _error(self, key, fatal=False):
+    def _error(self, key: str, fatal: bool = False) -> PortalServiceError:
         size = SIZE_LIMITS[_SIZES[key]] // (1024 * 1024) if key in _SIZES else None
         reason = text(key, limit=size)
         message = text("portal.message", supplier=self.label, reason=reason)
         return PortalServiceError(message, fatal=fatal)
 
     @contextmanager
-    def _translated_errors(self):
+    def _translated_errors(self) -> Iterator[None]:
         """Turn client errors into messages that are safe to show."""
         try:
             yield
