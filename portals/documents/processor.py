@@ -2,9 +2,13 @@
 
 import tempfile
 from pathlib import Path
+from typing import Protocol
 
+from config.profile import DocumentKind
+from core.activity_log import ActivityLog
 from core.i18n import text
 from core.models import Item
+from services.documents_portal_service import DocumentsPortalService
 from services.portal_service import PortalServiceError
 from services.printing_service import (
     PrintingError,
@@ -16,13 +20,18 @@ from services.printing_service import (
 MAX_CONSECUTIVE_FAILURES = 3
 
 
+class Delivery(Protocol):
+    def deliver(self, content: bytes, name: str) -> str | None:
+        """Return what was done, or None when the PDF cannot be read."""
+
+
 class PrinterDelivery:
     """Print the first page."""
 
-    def __init__(self, printer):
+    def __init__(self, printer: str | None) -> None:
         self.printer = printer
 
-    def deliver(self, content, name):
+    def deliver(self, content: bytes, name: str) -> str | None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             page = Path(directory) / name
             if not extract_first_page(content, page):
@@ -34,11 +43,11 @@ class PrinterDelivery:
 class FolderDelivery:
     """Save the PDF, or only its first page in place of the printer."""
 
-    def __init__(self, directory, first_page_only=False):
+    def __init__(self, directory: str | Path, first_page_only: bool = False) -> None:
         self.directory = Path(directory)
         self.first_page_only = first_page_only
 
-    def deliver(self, content, name):
+    def deliver(self, content: bytes, name: str) -> str | None:
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self.directory / name
         if not self.first_page_only:
@@ -50,20 +59,26 @@ class FolderDelivery:
 
 
 class DocumentsProcessor:
-    def __init__(self, service, kind, delivery, log):
+    def __init__(
+        self,
+        service: DocumentsPortalService,
+        kind: DocumentKind,
+        delivery: Delivery,
+        log: ActivityLog,
+    ) -> None:
         self.service = service
         self.kind = kind
         self.delivery = delivery
         self.log = log
         self.delivered = 0
         self.repeated = 0
-        self._seen = set()
+        self._seen: set[str] = set()
         self._failures = 0
 
-    def start(self):
+    def start(self) -> None:
         self.log.info(text("portal.access_confirmed", supplier=self.service.label))
 
-    def process(self, item: Item):
+    def process(self, item: Item) -> None:
         if item.key in self._seen:
             self.repeated += 1
             self.log.info(text("documents.repeated", title=item.title))

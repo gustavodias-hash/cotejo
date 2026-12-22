@@ -1,22 +1,31 @@
 """Supplier portal: collect the offers of every supplier for one item."""
 
+from collections.abc import Callable
+
+from core.activity_log import ActivityLog
 from core.i18n import format_number, format_price, text
-from core.models import Item
+from core.models import Item, Offer
 from core.results import ItemResult
+from services.supplier_pool import SupplierPool
 
 
 class SupplierProcessor:
-    def __init__(self, pool, log, deliver=lambda _result: None):
+    def __init__(
+        self,
+        pool: SupplierPool,
+        log: ActivityLog,
+        deliver: Callable[[ItemResult], None] = lambda _result: None,
+    ) -> None:
         self.pool = pool
         self.log = log
         self.deliver = deliver
         self.results: list[ItemResult] = []
-        self._offers_by_item = {}
+        self._offers_by_item: dict[str, tuple[Offer, ...]] = {}
 
-    def start(self):
+    def start(self) -> None:
         pass
 
-    def process(self, item: Item):
+    def process(self, item: Item) -> None:
         offers = self._offers_by_item.get(item.key)
         if offers is None:
             offers = self.pool.find_offers(item)
