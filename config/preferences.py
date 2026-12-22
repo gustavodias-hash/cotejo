@@ -41,7 +41,7 @@ class Preferences:
         try:
             path = Path(directory) / FILE_NAME
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return cls()
         if not isinstance(data, dict):
             return cls()

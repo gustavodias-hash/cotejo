@@ -72,7 +72,7 @@ def _run_git(*arguments):
             timeout=5,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
 
 
@@ -97,7 +97,7 @@ def _git_python_files():
         return tuple(
             sorted(Path(line) for line in result.stdout.splitlines() if line.strip())
         )
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
 
 

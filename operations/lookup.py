@@ -55,7 +55,7 @@ def run_manual(context, term, connections):
         if not any(offer.found for offer in result.offers):
             return Outcome("empty")
         return Outcome(data=result)
-    except (OperationCancelledError, PortalCancelledError):
+    except OperationCancelledError, PortalCancelledError:
         return Outcome(CANCELLED)
     except SuppliersUnavailableError as exc:
         return Outcome(FAILED, error=str(exc))

@@ -76,6 +76,6 @@ def retry_delay(attempt, backoff_seconds, retry_after=None):
     delay = backoff_seconds * 2 ** (attempt - 1)
     try:
         delay = max(delay, float(retry_after))
-    except (TypeError, ValueError):  # missing, or a date instead of seconds
+    except TypeError, ValueError:  # missing, or a date instead of seconds
         pass
     return min(delay, MAXIMUM_WAIT_SECONDS)

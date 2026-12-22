@@ -14,7 +14,7 @@ def check_access(context, connection):
         context.check_cancelled()
         service.start()
         return Outcome()
-    except (OperationCancelledError, PortalCancelledError):
+    except OperationCancelledError, PortalCancelledError:
         return Outcome("cancelled")
     except PortalServiceError as exc:
         return Outcome("error", error=str(exc))

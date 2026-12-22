@@ -331,7 +331,7 @@ class ThemeManager(QObject):
         )
         try:
             self.current = Theme(self.settings.value("appearance/theme", "light"))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             self.current = Theme.LIGHT
         apply_theme(self.app, self.current)
 

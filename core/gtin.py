@@ -51,7 +51,7 @@ def normalize_ean(value: object) -> str:
 def _from_number(value) -> str:
     try:
         integer = int(value)
-    except (OverflowError, ValueError):  # infinity and NaN
+    except OverflowError, ValueError:  # infinity and NaN
         return ""
     if integer != value or integer <= 0:
         return ""
