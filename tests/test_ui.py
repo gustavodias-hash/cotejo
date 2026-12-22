@@ -34,7 +34,7 @@ from core.i18n import text
 from cotejo import __version__
 from demo.spreadsheets import sample_path
 from services.spreadsheet_guard import too_many_rows
-from tests.qt_support import flush_deleted_widgets, wait_until
+from tests.qt_support import flush_deleted_widgets, qt_application, wait_until
 from tests.support import use_fake_vault
 from ui.application import Application, MainWindow
 from ui.icons import ICON_SIZES, app_icon
@@ -73,9 +73,11 @@ def contrast(first, second):
 
 
 class QtUiTests(unittest.TestCase):
+    qt_app: QApplication
+
     @classmethod
     def setUpClass(cls):
-        cls.qt_app = QApplication.instance() or QApplication([])
+        cls.qt_app = qt_application()
         apply_theme(cls.qt_app)
 
     def setUp(self):
@@ -373,7 +375,7 @@ class QtUiTests(unittest.TestCase):
         application = Application([], self.settings)
         self.addCleanup(application.window.deleteLater)
         application.window.show()
-        table = application.window.pages["lookup"].result.items_table
+        table = application.window.lookup_screen.result.items_table
         table.set_rows([["texto"] * len(table.columns)] * 200)
         QApplication.processEvents()
         done = threading.Event()

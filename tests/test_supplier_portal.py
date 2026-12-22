@@ -67,7 +67,7 @@ class SupplierPortalServiceTests(PortalTestCase):
         last = catalog(SUPPLIER_A)[-1].product
         # An empty search lists the whole catalog, like a portal that ignores it.
         page = service._client.search("")
-        found = []
+        found: list[str] = []
         while page is not None:
             found.extend(row.sku for row in service._read_rows(page.document))
             href = service._next_page(page.document)
@@ -124,7 +124,7 @@ class SupplierPoolTests(PortalTestCase):
         pool = self.pool()
         # Every call waits for the other supplier, so taking turns would time out.
         together = threading.Barrier(2, timeout=10)
-        threads = {service.label: set() for service in pool.services}
+        threads: dict[str, set[int]] = {s.label: set() for s in pool.services}
         for service in pool.services:
             for name in ("start", "find_offer"):
                 original = getattr(service, name)

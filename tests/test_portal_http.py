@@ -5,6 +5,7 @@ import threading
 import time
 import unittest
 from dataclasses import replace
+from typing import cast
 from unittest.mock import patch
 
 import requests
@@ -88,12 +89,13 @@ class ScriptedClientTests(unittest.TestCase):
         )
         opening = (answer(LOGIN_PAGE), answer(SEARCH_PAGE)) if started else ()
         self.session = ScriptedSession(*opening, *answers)
-        self.retries = []
+        self.retries: list[tuple[str, int, int, float]] = []
         client = PortalHttpClient(
             connection,
             cancel_event=cancel_event,
             on_retry=lambda *details: self.retries.append(details),
-            session_factory=lambda: self.session,
+            # The client uses only request() and close(), and the double has both.
+            session_factory=lambda: cast(requests.Session, self.session),
         )
         if started:
             client.start()
@@ -204,9 +206,9 @@ class ScriptedClientTests(unittest.TestCase):
                 self.assertEqual(self.methods(), ["GET"])
 
         client = self.client(answer(status=303, location="http://portal.test/a"))
-        with self.assertRaises(PortalHttpSearchError) as caught:
+        with self.assertRaises(PortalHttpSearchError) as refused:
             client.search("abc")
-        self.assertEqual(caught.exception.code, "insecure_redirect")
+        self.assertEqual(refused.exception.code, "insecure_redirect")
         self.assertEqual(self.methods(), ["POST"])
 
     def test_http_address_receives_no_request(self):

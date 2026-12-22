@@ -406,7 +406,7 @@ def _walk_import_time(statements, module, modules, packages, edges):
         if isinstance(statement, ast.If):
             _check_dynamic_imports(module, statement.test)
             if _is_type_checking_guard(statement.test):
-                branches = (statement.orelse,)
+                branches: tuple[list[ast.stmt], ...] = (statement.orelse,)
             elif _is_main_guard(statement.test):
                 branches = (statement.orelse,)
             else:
@@ -458,7 +458,7 @@ def _walk_import_time(statements, module, modules, packages, edges):
 def _build_import_graph(sources, packages=()):
     modules = set(sources)
     packages = set(packages)
-    graph = {module: set() for module in modules}
+    graph: dict[str, set[str]] = {module: set() for module in modules}
     for module in sorted(modules):
         tree = ast.parse(sources[module], filename=module)
         _walk_import_time(
@@ -473,7 +473,7 @@ def _build_import_graph(sources, packages=()):
 
 def _find_cycle(graph):
     states = {module: 0 for module in graph}
-    stack = []
+    stack: list[str] = []
     positions = {}
 
     def visit(module):

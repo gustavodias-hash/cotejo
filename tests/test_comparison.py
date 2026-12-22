@@ -1,7 +1,7 @@
 import unittest
 
 from core.comparison import compare_offers
-from core.models import Item, OfferStatus
+from core.models import Item, Offer, OfferStatus
 from core.results import ItemResult, Situation
 from tests.support import make_offer, missing_offer
 
@@ -49,7 +49,7 @@ class SituationTests(unittest.TestCase):
     def test_each_situation(self):
         stock = {"minimum_stock": 5, "daily_usage": 1}
         failed = missing_offer(OfferStatus.ERROR)
-        cases = (
+        cases: tuple[tuple[Situation, tuple[Offer, ...], dict[str, int]], ...] = (
             (Situation.NOT_FOUND, (missing_offer(),), {}),
             (Situation.FAILED, (missing_offer(), failed), {}),
             (Situation.OUT_OF_STOCK, (make_offer(stock=0), failed), {}),

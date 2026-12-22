@@ -15,18 +15,22 @@ from services.workbook_service import RunReport, write_workbook
 from tests.support import LABELS, make_offer, missing_offer
 
 SHEETS = ["Resumo", "Itens", "Comparação", "Mudanças"]
-STOCK = {
-    "current_stock": Decimal(4),
-    "minimum_stock": Decimal(10),
-    "daily_usage": Decimal(2),
-}
+PEN = Item(
+    3,
+    "2000000000008",
+    "ESC-1",
+    "Caneta",
+    current_stock=Decimal(4),
+    minimum_stock=Decimal(10),
+    daily_usage=Decimal(2),
+)
 
 
 def make_report(**changes):
     cheap = make_offer("9.90", 8, matched_by=MatchedBy.EAN, description="Caneta azul")
     fast = make_offer("11.00", 2, supplier=SUPPLIER_B, matched_by=MatchedBy.SKU)
     results = (
-        ItemResult(Item(3, "2000000000008", "ESC-1", "Caneta", **STOCK), (cheap, fast)),
+        ItemResult(PEN, (cheap, fast)),
         ItemResult(
             Item(4, sku="X"), (missing_offer(), missing_offer(OfferStatus.ERROR))
         ),

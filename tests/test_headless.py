@@ -101,7 +101,7 @@ class HeadlessTests(NetworkGuardMixin, unittest.TestCase):
                 self.output.unlink(missing_ok=True)
                 before = signal.getsignal(number)
                 show = cli._print_entry
-                raised = []
+                raised: list[bool] = []
 
                 def interrupt(entry, number=number, raised=raised, show=show):
                     show(entry)

@@ -21,8 +21,8 @@ class ReleaseTests(unittest.TestCase):
             project = tomllib.load(file)["project"]
         self.assertEqual(project["version"], __version__)
         changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        latest = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
-        self.assertEqual(latest.group(1), __version__)
+        versions = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
+        self.assertEqual(versions[0], __version__)
 
     def test_files_stay_beside_the_packaged_program(self):
         self.assertEqual(APPLICATION_DIRECTORY, PROJECT_ROOT)

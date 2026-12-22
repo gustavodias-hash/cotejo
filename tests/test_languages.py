@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from typing import TypedDict
 from unittest.mock import patch
 
 from openpyxl import load_workbook
@@ -33,7 +34,21 @@ from services.portal_service import PortalServiceError
 from services.supplier_portal_service import SupplierPortalService
 from tests.support import NetworkGuardMixin, PortalTestCase
 
-EXPECTED = {
+
+class Expected(TypedDict):
+    sheets: list[str]
+    columns: tuple[str, ...]
+    situations: set[str]
+    best: str
+    delimiter: str
+    log: list[str]
+    done: str
+    missing: str
+    notice: str
+    warehouse: str
+
+
+EXPECTED: dict[Language, Expected] = {
     Language.ENGLISH: {
         "sheets": ["Summary", "Items", "Comparison", "Changes"],
         "columns": ("ROW", "STATUS", "REORDER POINT", "BEST PRICE"),
@@ -61,7 +76,7 @@ EXPECTED = {
 }
 
 
-class RestoreLanguageMixin:
+class RestoreLanguageMixin(unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.addCleanup(use_language, current_language())
@@ -110,7 +125,13 @@ class LanguageChoiceTests(RestoreLanguageMixin, unittest.TestCase):
                 "printer": "Recepção",
                 "limits": {SUPPLIER_A: {"requests_per_second": 5, "max_attempts": 2}},
             }
-            for extra in ({}, {"language": "fr"}, {"language": 3}, {"language": []}):
+            cases: tuple[dict[str, object], ...] = (
+                {},
+                {"language": "fr"},
+                {"language": 3},
+                {"language": []},
+            )
+            for extra in cases:
                 with self.subTest(extra=extra):
                     path.write_text(json.dumps({**older, **extra}), encoding="utf-8")
                     preferences = Preferences.load(directory)

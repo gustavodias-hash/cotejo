@@ -99,7 +99,7 @@ def words(value):
 
 def portuguese_words():
     """List the words of the Portuguese texts that no English text has."""
-    found = {language: set() for language in Language}
+    found: dict[Language, set[str]] = {language: set() for language in Language}
     for texts in (i18n.text, demo_text):
         for language, values in texts.texts.items():
             for value in values.values():
@@ -113,7 +113,7 @@ def composed_keys(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.JoinedStr) and isinstance(node.values[0], ast.Constant):
             template = "".join(
-                part.value if isinstance(part, ast.Constant) else "{}"
+                str(part.value) if isinstance(part, ast.Constant) else "{}"
                 for part in node.values
             )
             if re.fullmatch(r"[a-z_]+\.[a-z_.]*\{\}[a-z_]*", template):

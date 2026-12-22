@@ -3,8 +3,15 @@
 import time
 
 from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtWidgets import QApplication
 
 TIMEOUT_SECONDS = 30
+
+
+def qt_application() -> QApplication:
+    """Return the only QApplication of the process, creating it if needed."""
+    app = QApplication.instance()
+    return app if isinstance(app, QApplication) else QApplication([])
 
 
 def wait_until(condition):

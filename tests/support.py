@@ -14,7 +14,7 @@ from keyring.backend import KeyringBackend
 
 from config.profile import load_profile
 from config.settings import Connection
-from core.activity_log import ActivityLog
+from core.activity_log import ActivityLog, LogEntry
 from core.models import Offer, OfferStatus, Warehouse
 from demo.dataset import SUPPLIER_A, SUPPLIER_B
 from demo.portal import DemoPortals
@@ -29,7 +29,7 @@ class RecordedLog(ActivityLog):
     """Keep the entries so a test can read them."""
 
     def __init__(self):
-        self.entries = []
+        self.entries: list[LogEntry] = []
         super().__init__(self.entries.append)
 
     @property
@@ -98,7 +98,7 @@ def use_fake_vault(test):
     return fake
 
 
-class NetworkGuardMixin:
+class NetworkGuardMixin(unittest.TestCase):
     """Fail any connection that would leave this computer."""
 
     def setUp(self):
@@ -115,7 +115,7 @@ class NetworkGuardMixin:
         self.addCleanup(guard.stop)
 
 
-class PortalTestCase(NetworkGuardMixin, unittest.TestCase):
+class PortalTestCase(NetworkGuardMixin):
     """Give each test its own simulated portals and a temporary folder."""
 
     def setUp(self):

@@ -153,7 +153,7 @@ def _python_trees():
 
 
 def _imported_modules(trees):
-    modules = set()
+    modules: set[str] = set()
     for tree in trees:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -164,7 +164,7 @@ def _imported_modules(trees):
 
 
 def _declared_engines():
-    engines = set(ENGINES.values())
+    engines: set[str] = set(ENGINES.values())
     for tree in _python_trees():
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -274,7 +274,7 @@ LOCK_PATTERN = re.compile(
 
 def _parse_lock(text):
     """Return the versions of each package; one may differ between systems."""
-    versions = {}
+    versions: dict[str, set[str]] = {}
     for line in text.replace("\\\n", " ").splitlines():
         content = line.strip()
         if not content or content.startswith("#"):

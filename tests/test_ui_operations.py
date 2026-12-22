@@ -25,7 +25,12 @@ from demo.runtime import start_demo
 from operations.context import Outcome
 from operations.documents import DocumentsResult
 from services.history_service import CANCELLED, HistoryService
-from tests.qt_support import TIMEOUT_SECONDS, flush_deleted_widgets, wait_until
+from tests.qt_support import (
+    TIMEOUT_SECONDS,
+    flush_deleted_widgets,
+    qt_application,
+    wait_until,
+)
 from tests.support import NetworkGuardMixin, use_fake_vault
 from ui.application import MainWindow
 from ui.operation_runner import OperationRunner
@@ -55,7 +60,7 @@ class ScreenTestCase(NetworkGuardMixin, unittest.TestCase):
             self.addCleanup(self.portals.stop)
 
         # No test may open a file, a dialog or a printer of this computer.
-        self.opened = []
+        self.opened: list[Path] = []
         for target, function in (
             ("ui.screens.history_screen.open_file", self.opened.append),
             ("ui.widgets.lookup_result.open_file", self.opened.append),
@@ -67,7 +72,7 @@ class ScreenTestCase(NetworkGuardMixin, unittest.TestCase):
             change.start()
             self.addCleanup(change.stop)
 
-        self.qt_app = QApplication.instance() or QApplication([])
+        self.qt_app = qt_application()
         theme = QSettings(str(self.directory / "theme.ini"), QSettings.Format.IniFormat)
         self.theme_manager = ThemeManager(self.qt_app, theme)
         self.window = MainWindow(self.theme_manager)
@@ -140,7 +145,7 @@ class LookupScreenTests(ScreenTestCase):
             QApplication.processEvents()
             self.assertTrue(bar.credits.isVisible())
             self.assertEqual(bar.portals.isVisible(), visible)
-        for account in self.settings.demo.accounts.values():
+        for account in self.portals.accounts.values():
             self.assertIn(account.base_url, bar.portals.text())
 
     def test_unknown_item_is_a_result_and_not_a_failure(self):
@@ -519,7 +524,7 @@ class PasswordVaultScreenTests(ScreenTestCase):
         keyring.set_keyring(NullKeyring())
         window = MainWindow(self.theme_manager)
         self.addCleanup(window.deleteLater)
-        screen = window.pages["settings"]
+        screen = window.settings_screen
         row = screen.rows[0]
         self.assertIsNone(row.remember.parent())
         self.assertIsNone(row.forget_button.parent())
@@ -528,7 +533,7 @@ class PasswordVaultScreenTests(ScreenTestCase):
 
 class OperationPanelTests(unittest.TestCase):
     def test_every_item_of_a_long_batch_moves_the_progress(self):
-        self.qt_app = QApplication.instance() or QApplication([])
+        self.qt_app = qt_application()
         panel = OperationPanel(lambda: None, lambda: None)
         self.addCleanup(panel.deleteLater)
         self.assertEqual(panel.count.text(), "")
@@ -542,10 +547,10 @@ class OperationPanelTests(unittest.TestCase):
 
 class OperationRunnerTests(unittest.TestCase):
     def setUp(self):
-        self.qt_app = QApplication.instance() or QApplication([])
+        self.qt_app = qt_application()
         self.runner = OperationRunner()
         self.addCleanup(self.runner.deleteLater)
-        self.outcomes = []
+        self.outcomes: list[Outcome[object]] = []
         self.runner.finished.connect(self.outcomes.append)
 
     def run_job(self, job):

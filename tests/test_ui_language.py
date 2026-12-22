@@ -112,8 +112,8 @@ class LanguageTestCase(ScreenTestCase):
 
     def settle(self):
         """Wait for the spreadsheet that is read again to say what is wrong."""
-        for page in ("lookup", "documents"):
-            selector = self.window.pages[page].input_selector
+        for screen in (self.window.lookup_screen, self.window.documents_screen):
+            selector = screen.input_selector
             wait_until(lambda selector=selector: not selector.runner.busy)
         QCoreApplication.processEvents()
 
