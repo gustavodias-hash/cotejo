@@ -140,10 +140,9 @@ def measure_interface(sheet, output):
     )
     window = application.window
     window.show()
-    lookup_screen.QFileDialog = SimpleNamespace(
-        getSaveFileName=lambda *_arguments: (str(output), "")
-    )
-    screen = window.pages["lookup"]
+    dialog = SimpleNamespace(getSaveFileName=lambda *_arguments: (str(output), ""))
+    setattr(lookup_screen, "QFileDialog", dialog)
+    screen = window.lookup_screen
     pauses = []
     last = time.perf_counter()
 
@@ -210,10 +209,13 @@ def main(argv=None):
         stdout=subprocess.PIPE,
         text=True,
     )
+    stop, addresses = portals.stdin, portals.stdout
+    if stop is None or addresses is None:
+        raise RuntimeError("The portals started without their pipes.")
     try:
-        accounts = json.loads(portals.stdout.readline())
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
-            directory = Path(directory)
+        accounts = json.loads(addresses.readline())
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+            directory = Path(temporary)
             settings = app_state.settings
             settings.demo = DemoSettings(
                 {name: Account(**values) for name, values in accounts.items()},
@@ -230,7 +232,7 @@ def main(argv=None):
             measure = measure_interface if arguments.interface else measure_headless
             result = measure(sheet, directory / "resultado.xlsx")
     finally:
-        portals.stdin.close()
+        stop.close()
         portals.wait(timeout=10)
     # The time of the processor changes less than the clock on a busy computer.
     result["cpu_seconds"] = time.process_time()

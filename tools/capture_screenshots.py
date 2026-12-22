@@ -170,9 +170,8 @@ def run_lookup(window, photographer):
     screen.log_panel.clear()
     choose(screen, spreadsheets.sample_path("replenishment"))
     target = app_state.settings.result_file_path
-    lookup_screen.QFileDialog = SimpleNamespace(
-        getSaveFileName=lambda *_arguments: (target, "")
-    )
+    dialog = SimpleNamespace(getSaveFileName=lambda *_arguments: (target, ""))
+    setattr(lookup_screen, "QFileDialog", dialog)
     recorder = Recorder(window)
     screen.operation.execute_button.click()
     # The layout settles before the first frame, which stays longer.
