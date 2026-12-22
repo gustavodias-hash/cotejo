@@ -2,7 +2,8 @@
 
 Usage: ``python -m tools.capture_screenshots``. Everything is rendered off
 screen: no window appears. The screenshots and the GIF of the lookup batch, made
-of frames of the same window, go to ``docs/screenshots/``.
+of frames of the same window, go to ``docs/screenshots/``, once per language. The
+names of the ones in Portuguese end in ``-pt``.
 """
 
 import os
@@ -24,6 +25,7 @@ from PySide6.QtGui import QImage  # noqa: E402
 from config.paths import APPLICATION_DIRECTORY  # noqa: E402
 from core.activity_log import LogLevel  # noqa: E402
 from core.app_state import app_state  # noqa: E402
+from core.i18n import Language, current_language  # noqa: E402
 from demo import spreadsheets  # noqa: E402
 from demo.dataset import PRODUCTS  # noqa: E402
 from demo.runtime import start_demo  # noqa: E402
@@ -38,11 +40,17 @@ WEBP_QUALITY = 90
 TIMEOUT_SECONDS = 60
 GIF_WIDTH = 960
 GIF_COLORS = 96
+NAME_ENDINGS = {Language.ENGLISH: "", Language.PORTUGUESE: "-pt"}
 SWATCHES = ("primary", "success", "warning", "danger")
 SWATCH_HEIGHT = 120
 FRAME_MILLISECONDS = 100
 FIRST_FRAME_MILLISECONDS = 1200
 LAST_FRAME_MILLISECONDS = 4000
+
+
+def image_path(name, theme, extension):
+    ending = NAME_ENDINGS[current_language()]
+    return SCREENSHOTS_DIRECTORY / f"{name}-desktop-{theme}{ending}.{extension}"
 
 
 def pause(milliseconds):
@@ -76,7 +84,7 @@ class Photographer:
         for theme in themes:
             self.application.theme_manager.set_theme(theme)
             pause(150)
-            path = SCREENSHOTS_DIRECTORY / f"{name}-desktop-{theme.value}.webp"
+            path = image_path(name, theme, "webp")
             if not self.window.grab().save(str(path), "WEBP", WEBP_QUALITY):
                 raise OSError(f"Could not write {path.name}")
             print(f"{path.name}: {path.stat().st_size // 1024} KB")
@@ -158,10 +166,9 @@ def run_lookup(window, photographer):
     photographer.shoot("lookup-item")
     window.resize(*DESKTOP_SIZE)
 
-    sample = spreadsheets.SAMPLES_DIRECTORY / spreadsheets.REPLENISHMENT
     screen.term_entry.clear()
     screen.log_panel.clear()
-    choose(screen, sample)
+    choose(screen, spreadsheets.sample_path("replenishment"))
     target = app_state.settings.result_file_path
     lookup_screen.QFileDialog = SimpleNamespace(
         getSaveFileName=lambda *_arguments: (target, "")
@@ -174,25 +181,24 @@ def run_lookup(window, photographer):
     finish(screen, recorder.step)
     pause(150)
     recorder.add(LAST_FRAME_MILLISECONDS)
-    recorder.save(SCREENSHOTS_DIRECTORY / "lookup-batch-desktop-light.gif")
+    recorder.save(image_path("lookup-batch", Theme.LIGHT, "gif"))
     photographer.shoot("lookup-batch")
 
 
 def run_documents(window, photographer):
     screen = window.pages["documents"]
     window.navigate("documents")
-    sample = spreadsheets.SAMPLES_DIRECTORY / spreadsheets.DOCUMENTS
-    choose(screen, sample)
+    choose(screen, spreadsheets.sample_path("documents"))
     screen.operation.execute_button.click()
     finish(screen)
     photographer.shoot("documents-batch")
 
 
-def main():
-    SCREENSHOTS_DIRECTORY.mkdir(parents=True, exist_ok=True)
+def capture(language):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         # A clean folder makes the history show only the runs of the captures.
         portals = start_demo(app_state.settings, Path(directory) / "output")
+        app_state.settings.apply_language(language)
         try:
             ini_file = str(Path(directory) / "theme.ini")
             application = Application(
@@ -218,6 +224,12 @@ def main():
                 pause(50)
         finally:
             portals.stop()
+
+
+def main():
+    SCREENSHOTS_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    for language in Language:
+        capture(language)
 
 
 if __name__ == "__main__":
