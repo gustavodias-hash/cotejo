@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 import pandas as pd
 
+from core.i18n import Language, current_language, text, use_language
 from demo import spreadsheets
-from demo.dataset import NOTICE, PRODUCTS
+from demo.dataset import PRODUCTS
 from services.item_reader import ENGINES, ItemSheetError, read_items
 from services.spreadsheet_guard import check_spreadsheet
 
@@ -95,11 +96,8 @@ class SheetLimitTests(unittest.TestCase):
 
     def replace_entry(self, extension, entry, content):
         """Copy a sample with one of its internal files changed."""
-        sample = spreadsheets.SAMPLES_DIRECTORY / (
-            spreadsheets.SIMPLE_LIST
-            if extension == ".ods"
-            else spreadsheets.REPLENISHMENT
-        )
+        name = "simple" if extension == ".ods" else "replenishment"
+        sample = spreadsheets.sample_path(name)
         path = self.directory / f"itens{extension}"
         with (
             zipfile.ZipFile(sample) as source,
@@ -203,27 +201,66 @@ class SheetLimitTests(unittest.TestCase):
         self.assert_refused(self.xlsx("", doctype), "não pôde ser lida")
 
 
+class ColumnNameTests(unittest.TestCase):
+    def read(self, titles, values):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "items.xlsx"
+            pd.DataFrame([titles, values]).to_excel(path, index=False, header=False)
+            return read_items(path)
+
+    def test_names_of_both_languages_are_always_accepted(self):
+        self.addCleanup(use_language, current_language())
+        for titles in (
+            ("EAN", "SKU", "DESCRIPTION", "CURRENT STOCK", "MINIMUM STOCK", "Usage"),
+            ("Barcode", "Code", "Product", "Stock", "Minimum", "Daily usage"),
+            ("Barcode", "Reference", "Product", "Stock", "Min stock", "Usage per day"),
+            ("EAN", "Código", "Produto", "Estoque", "Mínimo", "Consumo por dia"),
+        ):
+            for language in Language:
+                with self.subTest(titles=titles, language=language):
+                    use_language(language)
+                    read = self.read(titles, [EAN, "A-1", "Pen", 4, 10, 2])
+                    (item,) = read.items
+                    self.assertEqual((item.ean, item.sku), (EAN, "A-1"))
+                    self.assertEqual(item.description, "Pen")
+                    self.assertEqual((item.current_stock, item.minimum_stock), (4, 10))
+                    if titles[5] != "Usage":
+                        self.assertEqual(item.daily_usage, 2)
+
+    def test_written_numbers_follow_the_language_of_the_column(self):
+        for title, written, expected in (
+            ("ESTOQUE", "1.234", 1234),
+            ("ESTOQUE", "1,5", Decimal("1.5")),
+            ("STOCK", "1,234", 1234),
+            ("STOCK", "1.5", Decimal("1.5")),
+        ):
+            with self.subTest(title=title, written=written):
+                (item,) = self.read(["SKU", title], ["A-1", written]).items
+                self.assertEqual(item.current_stock, expected)
+
+
 class SampleTests(unittest.TestCase):
     def test_committed_samples_are_readable_and_carry_the_notice(self):
-        expected = {
-            spreadsheets.REPLENISHMENT: 25,
-            spreadsheets.SIMPLE_LIST: len(PRODUCTS),
-            spreadsheets.DOCUMENTS: 10,
-        }
+        expected = {"replenishment": 25, "simple": len(PRODUCTS), "documents": 10}
         for name, count in expected.items():
-            with self.subTest(sample=name):
-                path = spreadsheets.SAMPLES_DIRECTORY / name
-                self.assertEqual(len(read_items(path).items), count)
-                engine = ENGINES[path.suffix]
-                frame = pd.read_excel(path, header=None, nrows=1, engine=engine)
-                self.assertEqual(frame.iloc[0, 0], NOTICE)
+            for language in Language:
+                with self.subTest(sample=name, language=language):
+                    path = spreadsheets.sample_path(name, language)
+                    self.assertEqual(len(read_items(path).items), count)
+                    engine = ENGINES[path.suffix]
+                    frame = pd.read_excel(path, header=None, nrows=1, engine=engine)
+                    notice = text.texts[language]["app.notice"]
+                    self.assertEqual(frame.iloc[0, 0], notice)
 
     def test_generator_produces_the_same_items(self):
         with tempfile.TemporaryDirectory() as directory:
             spreadsheets.write_samples(directory)
-            for path in Path(directory).iterdir():
-                committed = spreadsheets.SAMPLES_DIRECTORY / path.name
-                with self.subTest(sample=path.name):
+            written = [path for path in Path(directory).rglob("*") if path.is_file()]
+            self.assertEqual(len(written), 6)
+            for path in written:
+                name = path.relative_to(directory)
+                committed = spreadsheets.SAMPLES_DIRECTORY / name
+                with self.subTest(sample=str(name)):
                     self.assertEqual(read_items(path), read_items(committed))
 
 

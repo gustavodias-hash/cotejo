@@ -25,7 +25,7 @@ def start_demo(settings, output_directory=None, latency=INTERACTIVE_LATENCY_SECO
     portals = DemoPortals(latency).start()
     settings.demo = DemoSettings(
         accounts=portals.accounts,
-        samples_directory=SAMPLES_DIRECTORY,
+        samples_root=SAMPLES_DIRECTORY,
         output_directory=output_directory,
     )
     settings.output_directory = output_directory
@@ -48,7 +48,7 @@ def _save_example_run(history):
         SavedRun(
             started_at=datetime.now() - timedelta(days=1),
             status=COMPLETED,
-            input_name="Execução de exemplo (demo)",
+            input_name="demo.xlsx",
             suppliers=tuple(site.label for site in SITES),
             item_count=len({item for item, _supplier in offers}),
             offers=offers,

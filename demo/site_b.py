@@ -9,8 +9,15 @@ import secrets
 from html import escape
 
 from config.settings import Account
-from demo.dataset import CATEGORIES, NOTICE, SUPPLIER_B
-from demo.site import SupplierSite, brazilian_number, category_icon, options
+from demo.dataset import CATEGORIES, SUPPLIER_B
+from demo.i18n import notice, text
+from demo.site import (
+    SupplierSite,
+    brazilian_number,
+    category_icon,
+    category_name,
+    category_options,
+)
 
 
 class MaruviraSite(SupplierSite):
@@ -48,46 +55,52 @@ class MaruviraSite(SupplierSite):
         return f"/files/{entry.product.sku.lower()}/datasheet.pdf"
 
     def login_page(self, rejected=False):
-        alert = '<p class="alert" role="alert">E-mail ou senha incorretos.</p>'
+        alert = f'<p class="alert" role="alert">{text("b.rejected")}</p>'
+        hint = text(
+            "b.hint",
+            username=f"<b>{self.account.username}</b>",
+            password=f"<b>{self.account.password}</b>",
+        )
         return self._document(
-            "Acesso",
+            text("b.sign_in"),
             f"""
 <div class="gate">
   <div class="gate-text"><p class="logo">maruvira</p>
-    <p>Suprimentos para a sua operação, com entrega programada.</p></div>
+    <p>{text("b.slogan")}</p></div>
   <form method="post" action="{self.login_path}">
-    <h1>Acesse sua conta</h1>
+    <h1>{text("b.sign_in_title")}</h1>
     {alert if rejected else ""}
     <input type="hidden" name="csrf" value="{self._login_token}">
-    <label>E-mail <input name="email" autocomplete="username" required></label>
-    <label>Senha <input type="password" name="pass" autocomplete="current-password"
-      required></label>
-    <button>Continuar</button>
-    <p class="hint">Site de demonstração: <b>{self.account.username}</b> e
-      <b>{self.account.password}</b>.</p>
+    <label>{text("b.email")} <input name="email" autocomplete="username" required></label>
+    <label>{text("b.password")} <input type="password" name="pass"
+      autocomplete="current-password" required></label>
+    <button>{text("b.continue")}</button>
+    <p class="hint">{hint}</p>
   </form>
 </div>""",
         )
 
     def home_page(self):
         groups = "".join(
-            f'<a class="group" href="/shop?group={escape(category)}">'
-            f"{category_icon(category)}<span>{escape(category)}</span></a>"
+            f'<a class="group" href="/shop?group={category}">'
+            f"{category_icon(category)}<span>{category_name(category)}</span></a>"
             for category in CATEGORIES
         )
+        tip = text(
+            "b.tip",
+            shop=f'<a href="{self.catalog_path}">{text("b.tip_shop")}</a>',
+            documents=f'<a href="{self.documents_path}">{text("b.tip_documents")}</a>',
+        )
         return self._shell(
-            "Olá! O que você precisa repor hoje?",
+            text("b.welcome"),
             self.home_path,
-            f'<div class="groups">{groups}</div>'
-            '<p class="tip">Você também pode ir direto para a '
-            '<a href="/shop">loja completa</a> ou para os '
-            '<a href="/files">documentos</a>.</p>',
+            f'<div class="groups">{groups}</div><p class="tip">{tip}</p>',
         )
 
     def catalog_page(self, view):
-        cards = "".join(self._card(entry) for entry in view.entries)
+        cards = "".join(self._card(entry, view.language) for entry in view.entries)
         return self._shell(
-            "Loja",
+            text("b.shop"),
             self.catalog_path,
             self._search(view, self.catalog_path)
             + (f'<div class="cards">{cards}</div>' if cards else self._empty())
@@ -96,13 +109,13 @@ class MaruviraSite(SupplierSite):
 
     def documents_page(self, view):
         rows = "".join(
-            f"<li><div><strong>{self._name(entry)}</strong>"
+            f"<li><div><strong>{self._name(entry, view.language)}</strong>"
             f"<small>{entry.product.sku}</small></div>"
             f"<div>{self._document_links(entry)}</div></li>"
             for entry in view.entries
         )
         return self._shell(
-            "Documentos",
+            text("b.documents"),
             self.documents_path,
             self._search(view, self.documents_path)
             + (f'<ul class="files">{rows}</ul>' if rows else self._empty())
@@ -113,7 +126,8 @@ class MaruviraSite(SupplierSite):
         product = entry.product
         depots = "".join(
             f'<li class="depot"><span class="depot-name">{escape(item.name)}</span>'
-            f'<b class="depot-units">{brazilian_number(item.quantity)} un</b></li>'
+            f'<b class="depot-units">'
+            f"{text('b.units', count=brazilian_number(item.quantity))}</b></li>"
             for item in entry.warehouses
         )
         return self._shell(
@@ -123,99 +137,99 @@ class MaruviraSite(SupplierSite):
 <article class="detail">
   <div class="art">{category_icon(product.category)}</div>
   <div>
-    <p class="meta">{escape(product.category)} · Ref. {product.sku} ·
-      EAN {product.ean}</p>
+    <p class="meta">{category_name(product.category)} ·
+      {text("b.code", sku=product.sku)} · EAN {product.ean}</p>
     <p class="amount">R$ {brazilian_number(entry.price)}</p>
-    <p class="delivery">Chega em {entry.lead_time_days} dias</p>
-    <h2>Onde tem</h2>
+    <p class="delivery">{text.count("b.delivery", entry.lead_time_days)}</p>
+    <h2>{text("b.where")}</h2>
     <ul class="depots">{depots}</ul>
-    <h2>Arquivos</h2>
+    <h2>{text("b.files")}</h2>
     <p>{self._document_links(entry)}</p>
-    <p class="meta">Fale com a gente: <span class="sales-contact">(00) 90000-2002</span>
-    </p>
+    <p class="meta">{text("b.contact")}
+      <span class="sales-contact">(00) 90000-2002</span></p>
   </div>
 </article>""",
         )
 
     def not_found_page(self):
         return self._shell(
-            "Não encontramos esta página",
+            text("b.not_found"),
             "",
-            '<p><a href="/shop">Ir para a loja</a></p>',
+            f'<p><a href="{self.catalog_path}">{text("b.not_found_link")}</a></p>',
         )
 
-    def _card(self, entry):
+    def _card(self, entry, language):
         product = entry.product
+        available = "one" if entry.stock == 1 else "other"
+        count = brazilian_number(entry.stock)
         stock = (
-            f'<span class="pill">{brazilian_number(entry.stock)} disponíveis</span>'
+            f'<span class="pill">{text(f"b.available.{available}", count=count)}</span>'
             if entry.stock
-            else '<span class="pill off">Esgotado</span>'
+            else f'<span class="pill off">{text("b.sold_out")}</span>'
         )
+        code = text("b.code", sku=f'<span class="ref">{product.sku}</span>')
         return f"""<article class="card">
   <div class="art">{category_icon(product.category)}</div>
-  <h3>{self._name(entry)}</h3>
-  <p class="meta">Ref. <span class="ref">{product.sku}</span> ·
+  <h3>{self._name(entry, language)}</h3>
+  <p class="meta">{code} ·
     <span class="barcode">{product.ean}</span></p>
   <p class="amount">R$ {brazilian_number(entry.price)}</p>
   {stock}
-  <a class="details" data-product href="{self.product_url(entry)}">Ver produto</a>
+  <a class="details" data-product href="{self.product_url(entry)}">
+    {text("b.view")}</a>
 </article>"""
 
     @staticmethod
-    def _name(entry):
+    def _name(entry, language):
         # This supplier writes in capitals, so the names differ between the sites.
-        return escape(entry.product.description.upper())
+        return escape(entry.product.name(language).upper())
 
     def _document_links(self, entry):
-        links = []
+        files = []
         if entry.has_quote:
-            links.append(
-                f'<a class="download" href="{self.quote_url(entry)}">Cotação PDF</a>'
-            )
+            files.append((self.quote_url(entry), text("b.quote")))
         if entry.has_datasheet:
-            links.append(
-                f'<a class="download" href="{self.datasheet_url(entry)}">'
-                "Ficha técnica PDF</a>"
-            )
-        return " ".join(links) or "Sem arquivos"
+            files.append((self.datasheet_url(entry), text("b.datasheet")))
+        links = (f'<a class="download" href="{url}">{name}</a>' for url, name in files)
+        return " ".join(links) or text("b.no_files")
 
     @staticmethod
     def _search(view, action):
         return f"""
 <form class="finder" action="{action}" role="search">
-  <input type="search" name="q" value="{escape(view.term)}" aria-label="Buscar produto"
-    placeholder="O que você procura?">
-  <select name="group" aria-label="Linha de produtos">
-    {options(CATEGORIES, view.category, "Todas as linhas")}</select>
-  <button>Buscar</button>
-  <span class="total">{view.total} resultados</span>
+  <input type="search" name="q" value="{escape(view.term)}"
+    aria-label="{text("b.search_name")}" placeholder="{text("b.search_hint")}">
+  <select name="group" aria-label="{text("b.lines")}">
+    {category_options(view.category, text("b.all_lines"))}</select>
+  <button>{text("b.search")}</button>
+  <span class="total">{text.count("b.results", view.total)}</span>
 </form>"""
 
     @staticmethod
     def _empty():
-        return '<p class="empty">Nada por aqui. Tente outra busca.</p>'
+        return f'<p class="empty">{text("b.empty")}</p>'
 
     @staticmethod
     def _pagination(view):
         links = ""
         if view.previous_url:
-            links += f'<a rel="prev" href="{escape(view.previous_url)}">← Voltar</a>'
+            url = escape(view.previous_url)
+            links += f'<a rel="prev" href="{url}">{text("b.previous")}</a>'
         links += f"<span>{view.page} / {view.page_count}</span>"
         if view.next_url:
-            links += (
-                f'<a rel="next" class="more" href="{escape(view.next_url)}">Mais →</a>'
-            )
+            url = escape(view.next_url)
+            links += f'<a rel="next" class="more" href="{url}">{text("b.next")}</a>'
         return f'<div class="pager">{links}</div>'
 
     def _shell(self, title, active, body):
         links = "".join(
             f'<a href="{path}"{" aria-current=page" if path == active else ""}>'
-            f"{text}</a>"
-            for path, text in (
-                (self.home_path, "Início"),
-                (self.catalog_path, "Loja"),
-                (self.documents_path, "Documentos"),
-                (self.logout_path, "Sair"),
+            f"{label}</a>"
+            for path, label in (
+                (self.home_path, text("b.home")),
+                (self.catalog_path, text("b.shop")),
+                (self.documents_path, text("b.documents")),
+                (self.logout_path, text("b.sign_out")),
             )
         )
         return self._document(
@@ -223,17 +237,11 @@ class MaruviraSite(SupplierSite):
             f"""
 <div class="frame">
   <aside><a class="logo" href="{self.home_path}">maruvira</a>
-    <nav aria-label="Seções">{links}</nav>
-    <p class="fiction">Empresa fictícia.<br>{NOTICE}</p></aside>
+    <nav aria-label="{text("b.sections")}">{links}</nav>
+    <p class="fiction">{text("b.fictional")}<br>{notice()}</p></aside>
   <main><h1>{escape(title)}</h1>{body}</main>
 </div>""",
         )
 
     def _document(self, title, body):
-        return (
-            '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{escape(title)} | {self.label}</title>"
-            '<link rel="icon" href="data:,">'
-            f'<link rel="stylesheet" href="/style.css"></head><body>{body}</body></html>'
-        )
+        return self._html(f"{title} | {self.label}", body)

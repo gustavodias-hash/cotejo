@@ -12,7 +12,8 @@ from pypdf import PdfReader
 
 from config.settings import ApplicationSettings
 from core.app_state import app_state
-from demo.dataset import NOTICE, SUPPLIER_A, catalog
+from demo.dataset import SUPPLIER_A, catalog
+from demo.i18n import notice
 from demo.pdf import build_quote
 from services import printing_service
 from services.printing_service import (
@@ -473,7 +474,7 @@ class FirstPageTests(unittest.TestCase):
             self.assertTrue(extract_first_page(document, page))
             (saved,) = PdfReader(io.BytesIO(page.read_bytes())).pages
         self.assertEqual([round(value) for value in saved.mediabox], [0, 0, 595, 842])
-        self.assertIn(NOTICE, saved.extract_text())
+        self.assertIn(notice(), saved.extract_text())
 
     def test_damaged_content_is_refused_without_creating_a_file(self):
         with TemporaryDirectory() as directory:

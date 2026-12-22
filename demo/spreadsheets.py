@@ -1,32 +1,31 @@
-"""Write the sample spreadsheets: ``python -m demo.spreadsheets``."""
+"""Write the samples of every language: ``python -m demo.spreadsheets``."""
 
 from pathlib import Path
 
 import pandas as pd
 
-from demo.dataset import NOTICE, PRODUCTS
+from core.i18n import Language, current_language
+from core.i18n import text as program_text
+from demo.dataset import PRODUCTS
+from demo.i18n import text
 
 SAMPLES_DIRECTORY = Path(__file__).resolve().parent / "samples"
-REPLENISHMENT = "itens-reposicao.xlsx"
-SIMPLE_LIST = "itens-simples.ods"
-DOCUMENTS = "itens-documentos.xlsx"
 
+SIMPLE_COLUMNS = ("ean", "description")
 REPLENISHMENT_COLUMNS = (
-    "EAN",
-    "SKU",
-    "DESCRIÇÃO",
-    "ESTOQUE ATUAL",
-    "ESTOQUE MÍNIMO",
-    "CONSUMO DIÁRIO",
+    "ean",
+    "sku",
+    "description",
+    "current_stock",
+    "minimum_stock",
+    "daily_usage",
 )
-SIMPLE_COLUMNS = ("EAN", "DESCRIÇÃO")
 
 # No supplier has this product in stock.
 SOLD_OUT_INDEX = 40
-UNKNOWN_ITEM = "Produto que nenhum fornecedor vende"
 
 
-def replenishment_rows():
+def replenishment_rows(language):
     """Cover text, numeric, missing and invalid EANs plus an unknown item."""
     rows = []
     for position in range(24):
@@ -37,7 +36,7 @@ def replenishment_rows():
             [
                 product.ean,
                 product.sku,
-                product.description,
+                product.name(language),
                 position * 11 % 60,
                 15 + position * 7 % 20,
                 1 + position * 3 % 8,
@@ -49,36 +48,50 @@ def replenishment_rows():
     rows[3][:2] = ["", ""]
     rows[4][:2] = [rows[4][0][:-1] + str((int(rows[4][0][-1]) + 1) % 10), ""]
     rows[5][5] = 0.5
-    rows.append(["", "", UNKNOWN_ITEM, 10, 5, 1])
+    rows.append(["", "", text.texts[language]["product.unknown"], 10, 5, 1])
     return rows
 
 
-def simple_rows():
+def simple_rows(language):
     """Every product, with no stock columns."""
-    return [[product.ean, product.description] for product in PRODUCTS]
+    return [[product.ean, product.name(language)] for product in PRODUCTS]
 
 
-def document_rows():
+def document_rows(language):
     """Repeat one item on purpose."""
     order = (0, 11, 22, 6, 33, 5, 44, 0, 55, 17)
-    return [[PRODUCTS[i].ean, PRODUCTS[i].description] for i in order]
+    return [[PRODUCTS[i].ean, PRODUCTS[i].name(language)] for i in order]
 
 
-def _write(path, columns, rows):
-    title = [NOTICE, *[""] * (len(columns) - 1)]
-    frame = pd.DataFrame([title, list(columns), *rows], dtype=object)
+SAMPLES = {
+    "replenishment": (REPLENISHMENT_COLUMNS, replenishment_rows),
+    "simple": (SIMPLE_COLUMNS, simple_rows),
+    "documents": (SIMPLE_COLUMNS, document_rows),
+}
+
+
+def sample_path(name, language=None, directory=SAMPLES_DIRECTORY):
+    """Return one of ``SAMPLES``, in the active language unless another is given."""
+    language = language or current_language()
+    return Path(directory) / language / text.texts[language][f"sample.{name}"]
+
+
+def write_samples(directory=SAMPLES_DIRECTORY):
+    for language in Language:
+        for name, (columns, rows) in SAMPLES.items():
+            path = sample_path(name, language, directory)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _write(path, columns, rows(language), program_text.texts[language])
+
+
+def _write(path, columns, rows, texts):
+    title = [texts["app.notice"], *[""] * (len(columns) - 1)]
+    titles = [texts[f"column.{column}"] for column in columns]
+    frame = pd.DataFrame([title, titles, *rows], dtype=object)
     if path.suffix == ".ods":
         frame.to_excel(path, index=False, header=False, engine="odf")
     else:
         frame.to_excel(path, index=False, header=False, engine="openpyxl")
-
-
-def write_samples(directory=SAMPLES_DIRECTORY):
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    _write(directory / REPLENISHMENT, REPLENISHMENT_COLUMNS, replenishment_rows())
-    _write(directory / SIMPLE_LIST, SIMPLE_COLUMNS, simple_rows())
-    _write(directory / DOCUMENTS, SIMPLE_COLUMNS, document_rows())
 
 
 if __name__ == "__main__":

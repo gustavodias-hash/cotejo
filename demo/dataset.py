@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from core.gtin import ean_check_digit
+from core.i18n import Language, current_language
 from core.models import Warehouse
 from core.text import comparable
-
-NOTICE = "DADOS FICTÍCIOS"
+from demo.i18n import text
 
 SUPPLIER_A = "demo-supplier-a"
 SUPPLIER_B = "demo-supplier-b"
@@ -21,109 +21,20 @@ SUPPLIER_B = "demo-supplier-b"
 PREVIOUS_REVISION = 0
 CURRENT_REVISION = 1
 
-# Category, SKU prefix and its products with a reference price in reais.
+# Category, SKU prefix and the reference price in reais of its products. The names
+# are in the catalog of texts, as product.01 to product.60 in this same order.
 _CATALOG = (
-    (
-        "Ferramentas",
-        "FER",
-        (
-            ("Chave combinada 13 mm", "18.90"),
-            ("Jogo de chaves Allen 9 peças", "42.50"),
-            ("Martelo de unha 27 mm", "39.90"),
-            ("Alicate universal 8 polegadas", "36.75"),
-            ("Trena de aço 5 m", "21.40"),
-            ("Nível de alumínio 40 cm", "33.20"),
-            ("Estilete com lâmina de 18 mm", "12.90"),
-            ("Broca de aço rápido 6 mm", "8.60"),
-            ("Serra manual para metal", "27.80"),
-            ("Chave de fenda isolada 5 mm", "19.95"),
-        ),
-    ),
-    (
-        "Proteção individual",
-        "EPI",
-        (
-            ("Luva nitrílica tamanho M caixa com 100", "48.90"),
-            ("Óculos de proteção incolor", "9.80"),
-            ("Protetor auricular de silicone", "2.35"),
-            ("Capacete de segurança branco", "32.00"),
-            ("Máscara respiratória dobrável caixa com 20", "54.60"),
-            ("Luva de algodão pigmentada par", "4.15"),
-            ("Avental impermeável de PVC", "17.30"),
-            ("Bota de segurança número 41", "98.50"),
-            ("Colete refletivo laranja", "23.70"),
-            ("Protetor facial transparente", "29.90"),
-        ),
-    ),
-    (
-        "Elétrica",
-        "ELE",
-        (
-            ("Cabo flexível 2,5 mm rolo com 100 m", "189.00"),
-            ("Disjuntor monopolar 20 A", "14.90"),
-            ("Tomada dupla 10 A branca", "16.80"),
-            ("Lâmpada LED 9 W branca", "7.90"),
-            ("Fita isolante preta 20 m", "6.45"),
-            ("Extensão elétrica 5 m", "38.20"),
-            ("Refletor LED 50 W", "62.40"),
-            ("Conector de emenda pacote com 50", "24.90"),
-            ("Canaleta adesiva 2 m", "11.60"),
-            ("Sensor de presença para teto", "45.30"),
-        ),
-    ),
-    (
-        "Embalagem",
-        "EMB",
-        (
-            ("Caixa de papelão 30 x 20 x 15 cm", "3.20"),
-            ("Fita adesiva transparente 45 mm", "5.75"),
-            ("Plástico bolha rolo com 50 m", "68.90"),
-            ("Filme stretch 500 mm", "41.30"),
-            ("Envelope de segurança pacote com 100", "36.40"),
-            ("Etiqueta térmica rolo com 500", "19.80"),
-            ("Saco plástico 20 x 30 cm pacote com 100", "13.25"),
-            ("Barbante de algodão 250 g", "10.90"),
-            ("Cantoneira de papelão pacote com 25", "27.60"),
-            ("Aplicador de fita adesiva", "22.10"),
-        ),
-    ),
-    (
-        "Limpeza",
-        "LIM",
-        (
-            ("Detergente neutro 5 litros", "21.90"),
-            ("Pano multiuso rolo com 300", "58.70"),
-            ("Álcool 70% 1 litro", "9.95"),
-            ("Vassoura de nylon com cabo", "18.40"),
-            ("Balde plástico 12 litros", "14.60"),
-            ("Saco de lixo 100 litros pacote com 50", "33.90"),
-            ("Esponja dupla face pacote com 10", "11.20"),
-            ("Rodo de alumínio 60 cm", "44.80"),
-            ("Papel toalha interfolha caixa com 1000", "16.30"),
-            ("Desengraxante industrial 5 litros", "52.90"),
-        ),
-    ),
-    (
-        "Escritório",
-        "ESC",
-        (
-            ("Papel A4 resma com 500 folhas", "28.90"),
-            ("Caneta esferográfica azul caixa com 50", "39.50"),
-            ("Pasta suspensa pacote com 25", "47.20"),
-            ("Grampeador de mesa para 25 folhas", "31.70"),
-            ("Marcador para quadro branco preto", "6.90"),
-            ("Bloco adesivo 76 x 76 mm", "5.40"),
-            ("Tesoura de aço 21 cm", "13.80"),
-            ("Organizador de mesa com 3 divisórias", "35.60"),
-            ("Calculadora de mesa 12 dígitos", "42.90"),
-            ("Quadro branco 90 x 60 cm", "87.40"),
-        ),
-    ),
+    ("tools", "FER", "18.90 42.50 39.90 36.75 21.40 33.20 12.90 8.60 27.80 19.95"),
+    ("protection", "EPI", "48.90 9.80 2.35 32.00 54.60 4.15 17.30 98.50 23.70 29.90"),
+    ("electrical", "ELE", "189.00 14.90 16.80 7.90 6.45 38.20 62.40 24.90 11.60 45.30"),
+    ("packaging", "EMB", "3.20 5.75 68.90 41.30 36.40 19.80 13.25 10.90 27.60 22.10"),
+    ("cleaning", "LIM", "21.90 58.70 9.95 18.40 14.60 33.90 11.20 44.80 16.30 52.90"),
+    ("office", "ESC", "28.90 39.50 47.20 31.70 6.90 5.40 13.80 35.60 42.90 87.40"),
 )
 
 _WAREHOUSES = {
-    SUPPLIER_A: ("CD Norte", "CD Central", "CD Sul"),
-    SUPPLIER_B: ("Depósito Litoral", "Depósito Serra"),
+    SUPPLIER_A: ("north", "central", "south"),
+    SUPPLIER_B: ("coast", "highlands"),
 }
 
 
@@ -132,9 +43,17 @@ class Product:
     number: int
     ean: str
     sku: str
-    description: str
+    # Key of the name and key of the category, the same in every language.
+    key: str
     category: str
     reference_price: Decimal
+
+    @property
+    def description(self) -> str:
+        return self.name(current_language())
+
+    def name(self, language) -> str:
+        return text.texts[language][self.key]
 
 
 @dataclass(frozen=True)
@@ -144,13 +63,20 @@ class CatalogEntry:
     product: Product
     price: Decimal
     lead_time_days: int
-    warehouses: tuple[Warehouse, ...]
+    quantities: tuple[tuple[str, int], ...]
     has_quote: bool
     has_datasheet: bool
 
     @property
+    def warehouses(self):
+        return tuple(
+            Warehouse(text(f"warehouse.{key}"), quantity)
+            for key, quantity in self.quantities
+        )
+
+    @property
     def stock(self):
-        return sum(warehouse.quantity for warehouse in self.warehouses)
+        return sum(quantity for _key, quantity in self.quantities)
 
 
 def synthetic_ean(index):
@@ -161,15 +87,15 @@ def synthetic_ean(index):
 
 def _build_products():
     products = []
-    for category, prefix, rows in _CATALOG:
-        for position, (description, price) in enumerate(rows, 1):
+    for category, prefix, prices in _CATALOG:
+        for position, price in enumerate(prices.split(), 1):
             index = len(products)
             products.append(
                 Product(
                     number=1001 + index,
                     ean=synthetic_ean(index),
                     sku=f"{prefix}-{position:03d}",
-                    description=description,
+                    key=f"product.{index + 1:02d}",
                     category=category,
                     reference_price=Decimal(price),
                 )
@@ -178,7 +104,7 @@ def _build_products():
 
 
 PRODUCTS = _build_products()
-CATEGORIES = tuple(category for category, _prefix, _rows in _CATALOG)
+CATEGORIES = tuple(category for category, _prefix, _prices in _CATALOG)
 
 
 def catalog(supplier, revision=CURRENT_REVISION):
@@ -202,9 +128,9 @@ def _build_entry(supplier, index, product, revision):
         product=product,
         price=price,
         lead_time_days=2 + index * 3 % 7 if first else 1 + index * 5 % 9,
-        warehouses=tuple(
-            Warehouse(name, _quantity(first, index, position, revision))
-            for position, name in enumerate(_WAREHOUSES[supplier])
+        quantities=tuple(
+            (key, _quantity(first, index, position, revision))
+            for position, key in enumerate(_WAREHOUSES[supplier])
         ),
         has_quote=index % 13 != 6,
         has_datasheet=index % 8 != 5,
@@ -223,20 +149,32 @@ def _quantity(first, index, position, revision):
 
 
 def search_entries(entries, term):
-    """Match a whole EAN or SKU, or every word of a description."""
+    """Match a whole EAN or SKU, or every word of a name in one language.
+
+    Return the entries and the language of the names to show, which is the one of
+    the search: a spreadsheet works with the program in any language.
+    """
+    active = current_language()
     wanted = comparable(term)
     if not wanted:
-        return list(entries)
+        return list(entries), active
     exact = [
         entry
         for entry in entries
         if wanted in (entry.product.ean, comparable(entry.product.sku))
     ]
     if exact:
-        return exact
+        return exact, active
+
     words = wanted.split()
-    return [
-        entry
-        for entry in entries
-        if all(word in comparable(entry.product.description) for word in words)
-    ]
+    languages = sorted(Language, key=lambda language: language != active)
+    found = {language: [] for language in languages}
+    for language in languages:
+        for entry in entries:
+            name = comparable(entry.product.name(language))
+            if name == wanted:
+                return [entry], language
+            if all(word in name for word in words):
+                found[language].append(entry)
+    language = next((name for name in languages if found[name]), active)
+    return found[language], language

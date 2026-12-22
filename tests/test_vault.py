@@ -22,7 +22,7 @@ from operations.lookup import BatchRequest, run_batch
 from tests.support import PortalTestCase, use_fake_vault
 
 SECRET = "Senha-Sintetica-7391"
-SAMPLE = spreadsheets.SAMPLES_DIRECTORY / spreadsheets.REPLENISHMENT
+SAMPLE = spreadsheets.sample_path("replenishment")
 
 
 class VaultTestCase(PortalTestCase):

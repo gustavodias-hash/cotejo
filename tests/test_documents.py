@@ -11,7 +11,8 @@ from config.profile import DocumentKind
 from core.activity_log import LogLevel
 from core.models import Item
 from demo import spreadsheets
-from demo.dataset import NOTICE, PRODUCTS, SUPPLIER_A, SUPPLIER_B, catalog
+from demo.dataset import PRODUCTS, SUPPLIER_A, SUPPLIER_B, catalog
+from demo.i18n import notice
 from demo.site import Response
 from operations.context import OperationContext
 from operations.documents import load_printers, run_batch
@@ -21,7 +22,7 @@ from services.portal_service import PortalServiceError
 from services.printing_service import PrintFailureReason, PrintingError
 from tests.support import PortalTestCase
 
-SAMPLE = spreadsheets.SAMPLES_DIRECTORY / spreadsheets.DOCUMENTS
+SAMPLE = spreadsheets.sample_path("documents")
 CATALOG_PATHS = {SUPPLIER_A: ("POST", "/catalogo"), SUPPLIER_B: ("GET", "/shop")}
 
 
@@ -51,7 +52,7 @@ class DocumentsPortalServiceTests(PortalTestCase):
                     self.assertEqual(pages, 2)
                     self.assertIn(title, text)
                     self.assertIn(entry.product.ean, text)
-                    self.assertIn(NOTICE, text)
+                    self.assertIn(notice(), text)
 
     def test_missing_product_or_document_gives_none(self):
         service = self.service(SUPPLIER_A)
@@ -100,7 +101,7 @@ class DocumentsBatchTests(PortalTestCase):
     def expected_counts(self, name):
         """Different documents to deliver and rows left without one."""
         with_quote = {e.product.ean for e in catalog(name) if e.has_quote}
-        wanted = [row[0] for row in spreadsheets.document_rows()]
+        wanted = [row[0] for row in spreadsheets.document_rows("pt-BR")]
         missing = [ean for ean in wanted if ean not in with_quote]
         return len(with_quote & set(wanted)), len(missing)
 

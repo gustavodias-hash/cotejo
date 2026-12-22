@@ -11,7 +11,7 @@
     "username_field": "email",
     "password_field": "pass",
     "failure_url_fragments": ["/signin"],
-    "failure_text_fragments": ["senha incorretos"]
+    "failure_text_fragments": ["senha incorretos", "incorrect email or password"]
   },
   "search": {
     "path": "/shop",

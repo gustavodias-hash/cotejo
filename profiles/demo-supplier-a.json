@@ -11,7 +11,7 @@
     "username_field": "conta",
     "password_field": "chave",
     "failure_url_fragments": ["/entrar"],
-    "failure_text_fragments": ["acesso negado"]
+    "failure_text_fragments": ["acesso negado", "access denied"]
   },
   "search": {
     "term_field": "termo",

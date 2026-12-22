@@ -32,7 +32,9 @@ from ui.operation_runner import OperationRunner
 from ui.theme import LIGHT_COLORS, ThemeManager
 from ui.widgets.operation_panel import OperationPanel
 
-SAMPLES = spreadsheets.SAMPLES_DIRECTORY
+REPLENISHMENT = spreadsheets.sample_path("replenishment")
+SIMPLE_LIST = spreadsheets.sample_path("simple")
+DOCUMENTS = spreadsheets.sample_path("documents")
 
 
 class ScreenTestCase(NetworkGuardMixin, unittest.TestCase):
@@ -104,9 +106,9 @@ class LookupScreenTests(ScreenTestCase):
         super().setUp()
         self.screen = self.open_page("lookup")
 
-    def start_batch(self, name=spreadsheets.REPLENISHMENT):
+    def start_batch(self, path=REPLENISHMENT):
         self.output = self.directory / "resultado"
-        self.choose("getOpenFileName", (str(SAMPLES / name), ""))
+        self.choose("getOpenFileName", (str(path), ""))
         self.choose("getSaveFileName", (str(self.output), ""))
         self.screen.select_input_file()
         self.screen.operation.execute_button.click()
@@ -187,7 +189,7 @@ class LookupScreenTests(ScreenTestCase):
 
     def test_table_fills_while_the_batch_runs(self):
         self.assertFalse(self.screen.operation.stop_button.isVisible())
-        self.start_batch(spreadsheets.SIMPLE_LIST)
+        self.start_batch(SIMPLE_LIST)
         self.assertTrue(self.screen.operation.stop_button.isVisible())
         self.assertTrue(self.screen.operation.progress.isVisible())
         wait_until(lambda: len(self.screen.result.items_table.texts()) >= 2)
@@ -206,7 +208,7 @@ class LookupScreenTests(ScreenTestCase):
         self.assertEqual(len(self.screen.result.offers_table.texts()), 1)
 
     def test_stop_button_keeps_the_partial_result(self):
-        self.start_batch(spreadsheets.SIMPLE_LIST)
+        self.start_batch(SIMPLE_LIST)
         wait_until(lambda: self.screen.operation.progress.value() >= 3)
         self.screen.operation.stop_button.click()
         self.assertFalse(self.screen.operation.stop_button.isEnabled())
@@ -221,7 +223,7 @@ class LookupScreenTests(ScreenTestCase):
         self.assertEqual(runs[0].status, CANCELLED)
 
     def test_leaving_the_page_interrupts_and_the_page_can_be_reused(self):
-        self.start_batch(spreadsheets.SIMPLE_LIST)
+        self.start_batch(SIMPLE_LIST)
         wait_until(lambda: self.screen.operation.progress.value() >= 1)
         self.open_page("history")
         self.assertFalse(self.screen.runner.busy)
@@ -232,7 +234,7 @@ class LookupScreenTests(ScreenTestCase):
         self.assertEqual(self.window.status_bar.state.text(), "Concluído")
 
     def test_closing_the_window_waits_for_the_job(self):
-        self.start_batch(spreadsheets.SIMPLE_LIST)
+        self.start_batch(SIMPLE_LIST)
         wait_until(lambda: self.screen.operation.progress.value() >= 1)
         self.window.close()
         self.assertTrue(self.window.isVisible())
@@ -243,7 +245,7 @@ class LookupScreenTests(ScreenTestCase):
         self.choose("getOpenFileName", ("", ""))
         self.screen.select_input_file()
         self.assertEqual(self.screen.input_selector.path, "")
-        self.screen.input_selector.set_path(SAMPLES / spreadsheets.DOCUMENTS)
+        self.screen.input_selector.set_path(DOCUMENTS)
         self.choose("getSaveFileName", ("", ""))
         self.screen.start_execution()
         self.assertFalse(self.screen.runner.busy)
@@ -272,7 +274,7 @@ class DocumentsScreenTests(ScreenTestCase):
     def setUp(self):
         super().setUp()
         self.screen = self.open_page("documents")
-        self.screen.input_selector.set_path(SAMPLES / spreadsheets.DOCUMENTS)
+        self.screen.input_selector.set_path(DOCUMENTS)
 
     def assert_status(self, text, color):
         """The screen and the status bar say the same, in the same color."""
@@ -326,7 +328,7 @@ class DocumentsScreenTests(ScreenTestCase):
 class HistoryScreenTests(ScreenTestCase):
     def run_batch(self):
         lookup = self.open_page("lookup")
-        lookup.input_selector.set_path(SAMPLES / spreadsheets.REPLENISHMENT)
+        lookup.input_selector.set_path(REPLENISHMENT)
         self.choose("getSaveFileName", (str(self.directory / "resultado.xlsx"), ""))
         lookup.start_execution()
         self.finish(lookup)
@@ -336,7 +338,7 @@ class HistoryScreenTests(ScreenTestCase):
         screen = self.open_page("history")
         rows = screen.runs_table.texts()
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0][1], spreadsheets.REPLENISHMENT)
+        self.assertEqual(rows[0][1], REPLENISHMENT.name)
         self.assertEqual(rows[0][5], "Completa")
         self.assertEqual(len(screen.changes_table.texts()), int(rows[0][4]))
 

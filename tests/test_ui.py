@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from core.app_state import app_state
 from cotejo import __version__
-from demo.spreadsheets import DOCUMENTS, REPLENISHMENT, SAMPLES_DIRECTORY
+from demo.spreadsheets import sample_path
 from services.spreadsheet_guard import too_many_rows
 from tests.qt_support import flush_deleted_widgets, wait_until
 from tests.support import use_fake_vault
@@ -52,6 +52,9 @@ from ui.widgets.data_table import Cell, Column, DataTable
 from ui.widgets.file_selector import WRONG_COUNT, WRONG_TYPE, FileSelector
 from ui.widgets.links import AUTHOR_URL, SOURCE_URL
 from ui.widgets.navigation_bar import PAGES
+
+REPLENISHMENT = sample_path("replenishment")
+DOCUMENTS = sample_path("documents")
 
 
 def contrast(first, second):
@@ -289,20 +292,20 @@ class QtUiTests(unittest.TestCase):
 
     def test_spreadsheet_can_be_dropped_and_is_counted(self):
         selector = self.keep(FileSelector(lambda: None))
-        self.drop(selector, SAMPLES_DIRECTORY / REPLENISHMENT)
-        self.assertEqual(selector.file_name, REPLENISHMENT)
+        self.drop(selector, REPLENISHMENT)
+        self.assertEqual(selector.file_name, REPLENISHMENT.name)
         self.assertIn("25 itens", selector.detail.text())
         self.assertEqual(selector.error, "")
         for paths, message in (
-            ((SAMPLES_DIRECTORY / "notas.txt",), WRONG_TYPE),
+            ((REPLENISHMENT.with_name("notas.txt"),), WRONG_TYPE),
             (
-                (SAMPLES_DIRECTORY / REPLENISHMENT, SAMPLES_DIRECTORY / DOCUMENTS),
+                (REPLENISHMENT, DOCUMENTS),
                 WRONG_COUNT,
             ),
         ):
             self.drop(selector, *paths)
             self.assertEqual(selector.detail.text(), message)
-            self.assertEqual(selector.file_name, REPLENISHMENT)
+            self.assertEqual(selector.file_name, REPLENISHMENT.name)
 
         broken = Path(self.temp.name) / "quebrada.xlsx"
         broken.write_text("texto", encoding="utf-8")
@@ -314,7 +317,7 @@ class QtUiTests(unittest.TestCase):
     def test_long_messages_fit_the_drop_zone(self):
         window = self.window(1200, 630)
         selector = window.pages["lookup"].input_selector
-        selector.set_path(SAMPLES_DIRECTORY / REPLENISHMENT)
+        selector.set_path(REPLENISHMENT)
         wait_until(lambda: not selector.runner.busy)
         for message in (
             "A planilha precisa de uma coluna EAN, SKU ou DESCRIÇÃO.",
@@ -352,7 +355,7 @@ class QtUiTests(unittest.TestCase):
         use_fake_vault(self)
         window = self.window()
         selector = window.pages["lookup"].input_selector
-        selector.set_path(SAMPLES_DIRECTORY / DOCUMENTS)
+        selector.set_path(DOCUMENTS)
         wait_until(lambda: not selector.runner.busy)
         for page, _text in (*PAGES[1:], PAGES[0]):
             self.navigate(window, page)

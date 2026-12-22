@@ -22,7 +22,7 @@ from demo.runtime import start_demo
 from services.history_service import CANCELLED, COMPLETED, HistoryService
 from tests.support import NetworkGuardMixin
 
-SAMPLE = spreadsheets.SAMPLES_DIRECTORY / spreadsheets.REPLENISHMENT
+SAMPLE = spreadsheets.sample_path("replenishment")
 
 
 class HeadlessTests(NetworkGuardMixin, unittest.TestCase):

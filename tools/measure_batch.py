@@ -23,7 +23,9 @@ from config.paths import APPLICATION_DIRECTORY
 from config.preferences import PortalLimits
 from config.settings import Account, DemoSettings
 from core.app_state import app_state
-from demo.dataset import NOTICE, PRODUCTS
+from core.i18n import text
+from demo.dataset import PRODUCTS
+from demo.i18n import notice
 from demo.portal import DemoPortals, _PortalHandler
 
 NO_LIMIT = 1_000_000
@@ -64,7 +66,7 @@ def write_items(path, count):
 
     Each line takes a search by SKU, another by description and the product page.
     """
-    rows = [[NOTICE, ""], ["SKU", "DESCRIÇÃO"]]
+    rows = [[notice(), ""], [text("column.sku"), text("column.description")]]
     rows += [
         [f"INT-{index:05d}", PRODUCTS[index % len(PRODUCTS)].description]
         for index in range(count)

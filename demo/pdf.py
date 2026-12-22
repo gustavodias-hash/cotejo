@@ -1,6 +1,7 @@
 """Minimal PDF writer for the demo documents, using only the standard library."""
 
-from demo.dataset import NOTICE
+from core.i18n import format_price
+from demo.i18n import notice, text
 
 PAGE_WIDTH = 595
 PAGE_HEIGHT = 842
@@ -13,7 +14,7 @@ def _text(content, x, y, size, *, font="F1", gray=0.1):
 
 
 def _watermark():
-    encoded = NOTICE.encode("cp1252").hex()
+    encoded = notice().encode("cp1252").hex()
     return (
         f"q 0.86 g BT /F2 54 Tf 0.707 0.707 -0.707 0.707 130 190 Tm <{encoded}> Tj ET Q"
     )
@@ -28,9 +29,8 @@ def _page(company, title, lines, page_number, page_count):
     ]
     for index, line in enumerate(lines):
         commands.append(_text(line, 56, 704 - index * 24, 12))
-    commands.append(
-        _text(f"{NOTICE} - página {page_number} de {page_count}", 56, 48, 10, gray=0.4)
-    )
+    footer = text("pdf.page", notice=notice(), page=page_number, count=page_count)
+    commands.append(_text(footer, 56, 48, 10, gray=0.4))
     return "\n".join(commands).encode("ascii")
 
 
@@ -55,43 +55,44 @@ def _serialize(objects):
 def build_quote(company, entry):
     """Return a two-page quote, so taking the first page is a visible step."""
     product = entry.product
-    price = f"{entry.price:,.2f}".translate(str.maketrans(",.", ".,"))
     offer = [
-        f"Produto: {product.description}",
-        f"Código: {product.sku}",
-        f"EAN: {product.ean}",
-        f"Preço unitário: R$ {price}",
-        f"Prazo de entrega: {entry.lead_time_days} dias",
+        text("pdf.product", value=product.description),
+        text("pdf.code", value=product.sku),
+        text("pdf.ean", value=product.ean),
+        text("pdf.price", price=format_price(entry.price)),
+        text.count("pdf.lead_time", entry.lead_time_days),
         "",
-        "Estoque por depósito",
-        *(f"{item.name}: {item.quantity} unidades" for item in entry.warehouses),
+        text("pdf.stock"),
+        *(
+            text.count("pdf.units", item.quantity, name=item.name)
+            for item in entry.warehouses
+        ),
     ]
-    conditions = [
-        "Pagamento: 28 dias após a entrega.",
-        "Frete: incluso para pedidos de demonstração.",
-        "Validade: enquanto a demo estiver aberta.",
-        "Este documento não tem valor comercial.",
+    terms = [
+        text("pdf.payment"),
+        text("pdf.freight"),
+        text("pdf.validity"),
+        text("pdf.no_value"),
     ]
-    return _document(company, (("Cotação", offer), ("Condições gerais", conditions)))
+    return _document(company, ((text("pdf.quote"), offer), (text("pdf.terms"), terms)))
 
 
 def build_datasheet(company, entry):
     product = entry.product
     description = [
-        f"Produto: {product.description}",
-        f"Categoria: {product.category}",
-        f"Código: {product.sku}",
-        f"EAN: {product.ean}",
-        "Unidade de venda: 1 peça ou embalagem, conforme a descrição.",
+        text("pdf.product", value=product.description),
+        text("pdf.category", value=text(f"category.{product.category}")),
+        text("pdf.code", value=product.sku),
+        text("pdf.ean", value=product.ean),
+        text("pdf.selling_unit"),
     ]
     storage = [
-        "Guarde em local seco, coberto e longe do sol.",
-        "Confira a embalagem antes de usar.",
-        "Produto fictício, criado para a demonstração.",
+        text("pdf.keep_dry"),
+        text("pdf.check_package"),
+        text("pdf.fictional"),
     ]
-    return _document(
-        company, (("Ficha técnica", description), ("Armazenamento", storage))
-    )
+    pages = ((text("pdf.datasheet"), description), (text("pdf.storage"), storage))
+    return _document(company, pages)
 
 
 def _document(company, pages):

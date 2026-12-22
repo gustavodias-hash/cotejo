@@ -72,23 +72,25 @@ def _check_vault():
 
 
 def _check_batch(settings, directory):
-    from demo.spreadsheets import SAMPLES_DIRECTORY
+    from core.i18n import Language
+    from demo.spreadsheets import SAMPLES, sample_path
     from operations.context import OperationContext
     from operations.lookup import BatchRequest, run_batch
     from services.item_reader import ENGINES, read_items
 
     for engine in ENGINES.values():
         importlib.import_module(engine)
-    samples = sorted(SAMPLES_DIRECTORY.glob("itens-*"))
-    _require(samples, "The sample spreadsheets are missing.")
-    for sample in samples:
-        _require(read_items(sample).items, f"No items in {sample.name}.")
+    for language in Language:
+        for name in SAMPLES:
+            sample = sample_path(name, language)
+            _require(sample.is_file(), f"The sample {sample.name} is missing.")
+            _require(read_items(sample).items, f"No items in {sample.name}.")
 
     output = directory / "smoke-test.xlsx"
     outcome = run_batch(
         OperationContext(lambda *_event: None),
         BatchRequest(
-            input_file=samples[0],
+            input_file=sample_path("documents"),
             output_path=output,
             connections=settings.ready_connections(settings.available_profiles()),
             data_directory=settings.data_directory,

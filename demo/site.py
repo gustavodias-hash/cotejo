@@ -8,7 +8,9 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from config.settings import Account
-from demo.dataset import CURRENT_REVISION, catalog, search_entries
+from core.i18n import Language, current_language
+from demo.dataset import CATEGORIES, CURRENT_REVISION, catalog, search_entries
+from demo.i18n import text
 from demo.pdf import build_datasheet, build_quote
 
 ASSETS_DIRECTORY = Path(__file__).resolve().parent / "assets"
@@ -16,23 +18,23 @@ HTML = "text/html; charset=utf-8"
 
 # Simple line icons, one per category.
 CATEGORY_ICONS = {
-    "Ferramentas": (
+    "tools": (
         '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1'
         "-8 8L6.6 20.4a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z"
         '"/>'
     ),
-    "Proteção individual": (
+    "protection": (
         '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>'
     ),
-    "Elétrica": '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
-    "Embalagem": (
+    "electrical": '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+    "packaging": (
         '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'
     ),
-    "Limpeza": (
+    "cleaning": (
         '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>'
         '<path d="M9 14a3 3 0 0 0 3 3"/>'
     ),
-    "Escritório": '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
+    "office": '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
 }
 
 
@@ -58,6 +60,8 @@ class CatalogView:
     """One page of a list, with links that keep the search."""
 
     entries: list
+    # Of the names, which is the one of the search.
+    language: Language
     term: str
     category: str
     page: int
@@ -160,7 +164,7 @@ class SupplierSite(ABC):
         fields = {**request.query, **request.form}
         term = fields.get(self.term_field, "").strip()
         category = fields.get(self.category_field, "")
-        found = search_entries(self.entries, term)
+        found, language = search_entries(self.entries, term)
         if any(entry.product.category == category for entry in self.entries):
             found = [entry for entry in found if entry.product.category == category]
         else:
@@ -185,6 +189,7 @@ class SupplierSite(ABC):
         start = (page - 1) * self.page_size
         return CatalogView(
             entries=found[start : start + self.page_size],
+            language=language,
             term=term,
             category=category,
             page=page,
@@ -203,6 +208,16 @@ class SupplierSite(ABC):
             if entry.has_datasheet and path == self.datasheet_url(entry):
                 return self._pdf(build_datasheet(self.label, entry))
         return self._page(self.not_found_page(), status=404)
+
+    def _html(self, title, body):
+        return (
+            f'<!doctype html><html lang="{current_language()}"><head>'
+            '<meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f"<title>{escape(title)}</title>"
+            '<link rel="icon" href="data:,">'
+            f'<link rel="stylesheet" href="/style.css"></head><body>{body}</body></html>'
+        )
 
     @staticmethod
     def _page(html, status=200):
@@ -228,17 +243,24 @@ def category_icon(category):
     )
 
 
-def options(values, chosen, empty_label):
+def category_name(category):
+    return escape(text(f"category.{category}"))
+
+
+def category_options(chosen, empty_label):
     """Render select options, starting with one that filters nothing."""
     rendered = [f'<option value="">{escape(empty_label)}</option>']
-    for value in values:
-        selected = " selected" if value == chosen else ""
-        text = escape(value)
-        rendered.append(f'<option value="{text}"{selected}>{text}</option>')
+    for category in CATEGORIES:
+        selected = " selected" if category == chosen else ""
+        name = category_name(category)
+        rendered.append(f'<option value="{category}"{selected}>{name}</option>')
     return "".join(rendered)
 
 
 def brazilian_number(value):
-    """Write 1234.5 as 1.234,50 and 1234 as 1.234."""
-    text = f"{value:,}" if isinstance(value, int) else f"{value:,.2f}"
-    return text.translate(str.maketrans(",.", ".,"))
+    """Write 1234.5 as 1.234,50 and 1234 as 1.234, whatever the language is.
+
+    The profiles say how each supplier writes its numbers.
+    """
+    number = f"{value:,}" if isinstance(value, int) else f"{value:,.2f}"
+    return number.translate(str.maketrans(",.", ".,"))

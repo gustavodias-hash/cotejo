@@ -21,7 +21,7 @@ from config.profile import (
     list_profiles,
     load_profile,
 )
-from core.i18n import text, use_language
+from core.i18n import current_language, text, use_language
 
 load_dotenv(APPLICATION_DIRECTORY / ".env")
 
@@ -56,8 +56,12 @@ class DemoSettings:
     """Values that exist only while the simulated portals are running."""
 
     accounts: dict[str, Account]
-    samples_directory: Path
+    samples_root: Path
     output_directory: Path
+
+    @property
+    def samples_directory(self):
+        return self.samples_root / current_language()
 
     @property
     def print_directory(self):
