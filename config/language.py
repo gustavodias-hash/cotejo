@@ -3,19 +3,22 @@
 import locale
 import os
 import sys
+from collections.abc import Mapping
 
 from core.i18n import Language, language_of_system
 
 
-def saved_language(value) -> Language | None:
+def saved_language(value: object) -> Language | None:
     """Read the choice of the preferences file, which a person may have edited."""
     try:
-        return Language(value)
+        return Language(value) if isinstance(value, str) else None
     except ValueError:
         return None
 
 
-def system_language_name(platform=sys.platform, environment=os.environ) -> str:
+def system_language_name(
+    platform: str = sys.platform, environment: Mapping[str, str] = os.environ
+) -> str:
     """Return a name such as pt_BR or en_US.UTF-8, or an empty text."""
     if platform == "win32":
         import ctypes
@@ -26,7 +29,11 @@ def system_language_name(platform=sys.platform, environment=os.environ) -> str:
     return next((name for name in names if name), "")
 
 
-def choose_language(argument=None, saved=None, system=None) -> Language:
+def choose_language(
+    argument: str | None = None,
+    saved: Language | None = None,
+    system: str | None = None,
+) -> Language:
     """Use the first one that is known; ``system`` is the name given by it."""
     chosen = saved_language(argument) or saved
     if chosen is not None:

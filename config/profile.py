@@ -6,9 +6,11 @@ elements of a portal, so the services never hard-code them.
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal, NoReturn, overload
 from urllib.parse import urlsplit
 
 from config.address import is_safe_address
@@ -43,7 +45,7 @@ class ElementSelector:
     css_class: str | None = None
     attribute: str | None = None
 
-    def matches(self, tag, attributes):
+    def matches(self, tag: str, attributes: Mapping[str, str | None]) -> bool:
         if tag != self.tag:
             return False
         if self.attribute is not None and self.attribute not in attributes:
@@ -84,7 +86,7 @@ class SearchProfile:
     next_page: ElementSelector | None
 
     @property
-    def fixed_field_names(self):
+    def fixed_field_names(self) -> set[str]:
         return {name for name, _value in self.fixed_fields}
 
 
@@ -105,7 +107,7 @@ class DocumentsProfile:
 
     link_patterns: dict[DocumentKind, tuple[tuple[str, ...], ...]]
 
-    def matches(self, kind, link):
+    def matches(self, kind: DocumentKind, link: str) -> bool:
         return any(
             all(fragment in link for fragment in pattern)
             for pattern in self.link_patterns[kind]
@@ -122,7 +124,11 @@ class PortalProfile:
     details: DetailsProfile
     documents: DocumentsProfile
 
-    def with_limits(self, requests_per_second=None, max_attempts=None):
+    def with_limits(
+        self,
+        requests_per_second: float | None = None,
+        max_attempts: int | None = None,
+    ) -> PortalProfile:
         """Apply the limits chosen in the settings screen."""
         limits = self.limits
         if requests_per_second is not None:
@@ -135,52 +141,58 @@ class PortalProfile:
 class _Section:
     """Read typed values from a JSON object and name the key that is wrong."""
 
-    def __init__(self, data, location):
+    def __init__(self, data: object, location: str) -> None:
         if not isinstance(data, dict):
             raise ProfileError(text("profile.must_be_object", key=location))
-        self.data = data
+        self.data: dict[str, object] = data
         self.location = location
 
-    def _fail(self, key, expected):
+    def _fail(self, key: str, expected: str) -> NoReturn:
         raise ProfileError(
             text("profile.must_be", key=f"{self.location}.{key}", expected=expected)
         )
 
-    def section(self, key):
+    def section(self, key: str) -> _Section:
         return _Section(self.data.get(key), f"{self.location}.{key}")
 
-    def text(self, key):
+    def text(self, key: str) -> str:
         value = self.data.get(key)
         if not isinstance(value, str) or not value.strip():
             self._fail(key, text("profile.text"))
         return value
 
-    def optional_text(self, key):
+    def optional_text(self, key: str) -> str | None:
         return self.text(key) if self.data.get(key) is not None else None
 
-    def path(self, key):
+    def path(self, key: str) -> str:
         """Read a path of the portal, or a complete address that is safe."""
         value = self.text(key)
         if urlsplit(value).scheme and not is_safe_address(value):
             self._fail(key, text("profile.path"))
         return value
 
-    def optional_path(self, key):
+    def optional_path(self, key: str) -> str | None:
         return self.path(key) if self.data.get(key) is not None else None
 
-    def choice(self, key, options):
+    def choice(self, key: str, options: tuple[str, ...]) -> str:
         value = self.data.get(key)
-        if value not in options:
+        if not isinstance(value, str) or value not in options:
             self._fail(key, text("profile.choice", values=" ".join(options)))
         return value
 
-    def flag(self, key):
+    def flag(self, key: str) -> bool:
         value = self.data.get(key, False)
         if not isinstance(value, bool):
             self._fail(key, text("profile.flag"))
         return value
 
-    def number(self, key, maximum, *, integer=False):
+    @overload
+    def number(self, key: str, maximum: float, *, integer: Literal[True]) -> int: ...
+
+    @overload
+    def number(self, key: str, maximum: float) -> float: ...
+
+    def number(self, key: str, maximum: float, *, integer: bool = False) -> float:
         value = self.data.get(key)
         accepted = int if integer else (int, float)
         if (
@@ -192,16 +204,16 @@ class _Section:
             self._fail(key, text(kind, maximum=maximum))
         return value
 
-    def fragments(self, key):
+    def fragments(self, key: str) -> tuple[str, ...]:
         return self._fragments(key, self.data.get(key))
 
-    def patterns(self, key):
+    def patterns(self, key: str) -> tuple[tuple[str, ...], ...]:
         value = self.data.get(key)
         if not isinstance(value, list) or not value:
             self._fail(key, text("profile.text_lists"))
         return tuple(self._fragments(key, pattern) for pattern in value)
 
-    def fields(self, key):
+    def fields(self, key: str) -> tuple[tuple[str, str], ...]:
         value = self.data.get(key)
         if not isinstance(value, dict) or not all(
             name and isinstance(content, str) for name, content in value.items()
@@ -209,7 +221,7 @@ class _Section:
             self._fail(key, text("profile.text_values"))
         return tuple(value.items())
 
-    def selector(self, key, *, link=False):
+    def selector(self, key: str, *, link: bool = False) -> ElementSelector:
         section = self.section(key)
         attribute = section.text if link else section.optional_text
         value_attribute = attribute("value_attribute")
@@ -220,10 +232,10 @@ class _Section:
             attribute=section.optional_text("attribute"),
         )
 
-    def optional_link(self, key):
+    def optional_link(self, key: str) -> ElementSelector | None:
         return self.selector(key, link=True) if self.data.get(key) else None
 
-    def _fragments(self, key, value):
+    def _fragments(self, key: str, value: object) -> tuple[str, ...]:
         if (
             not isinstance(value, list)
             or not value
@@ -233,7 +245,7 @@ class _Section:
         return tuple(item.lower() for item in value)
 
 
-def parse_profile(data, name):
+def parse_profile(data: object, name: str) -> PortalProfile:
     root = _Section(data, name)
     limits = root.section("limits")
     login = root.section("login")
@@ -285,9 +297,11 @@ def parse_profile(data, name):
     )
 
 
-def load_profile(name, directory=PROFILES_DIRECTORY):
+def load_profile(
+    name: str | None, directory: str | Path = PROFILES_DIRECTORY
+) -> PortalProfile:
     """Load ``<directory>/<name>.json``; the name can never contain a path."""
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", name or ""):
+    if name is None or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
         raise ProfileError(text("profile.name"))
 
     path = Path(directory) / f"{name}.json"
@@ -300,7 +314,9 @@ def load_profile(name, directory=PROFILES_DIRECTORY):
     return parse_profile(data, name)
 
 
-def list_profiles(directory=PROFILES_DIRECTORY, *, demo=False):
+def list_profiles(
+    directory: str | Path = PROFILES_DIRECTORY, *, demo: bool = False
+) -> list[str]:
     """List the demo profiles or, outside the demo, only the others."""
     names = sorted(path.stem for path in Path(directory).glob("*.json"))
     return [name for name in names if name.startswith(DEMO_PREFIX) == demo]

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 
 
-def is_safe_address(url):
+def is_safe_address(url: str) -> bool:
     """Accept https anywhere and http only for the simulated portals."""
     try:
         parts = urlsplit(url)

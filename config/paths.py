@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 
-def application_directory():
+def application_directory() -> Path:
     """Return the project folder or, in the packaged program, the one of the .exe."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent

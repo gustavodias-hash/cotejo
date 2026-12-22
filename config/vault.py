@@ -17,11 +17,11 @@ class VaultError(Exception):
     """The vault refused the change; the message never has the password."""
 
 
-def vault_name():
+def vault_name() -> str:
     return text("vault.windows" if sys.platform == "win32" else "vault.system")
 
 
-def is_available():
+def is_available() -> bool:
     """Say if there is a real vault; one that writes plain text does not count."""
     try:
         return keyring.get_keyring().priority >= 1
@@ -30,7 +30,7 @@ def is_available():
         return False
 
 
-def read_password(profile_name):
+def read_password(profile_name: str) -> str:
     """Return the saved password, or an empty text."""
     if not is_available():
         return ""
@@ -42,19 +42,19 @@ def read_password(profile_name):
         return ""
 
 
-def save_password(profile_name, password):
+def save_password(profile_name: str, password: str) -> None:
     try:
         backend = keyring.get_keyring()
         if hasattr(type(backend), "persist"):
             # Windows would copy it to the other computers of a domain account.
-            backend.persist = "local machine"
+            backend.persist = "local machine"  # type: ignore[attr-defined]  # only there
         backend.set_password(SERVICE, profile_name, password)
     except Exception as exc:
         # The original error could carry the password in its arguments.
         raise VaultError(f"Password not saved ({type(exc).__name__}).") from None
 
 
-def forget_password(profile_name):
+def forget_password(profile_name: str) -> None:
     try:
         keyring.delete_password(SERVICE, profile_name)
     except keyring.errors.PasswordDeleteError:

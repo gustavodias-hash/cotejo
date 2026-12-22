@@ -14,9 +14,12 @@ from core.i18n import Language
 FILE_NAME = "preferences.json"
 
 
-def _number_within(value, maximum, accepted):
-    valid = isinstance(value, accepted) and not isinstance(value, bool)
-    return value if valid and 0 < value <= maximum else None
+def _number_within[T: float](
+    value: object, maximum: float, accepted: type[T] | tuple[type[T], ...]
+) -> T | None:
+    if not isinstance(value, accepted) or isinstance(value, bool):
+        return None
+    return value if 0 < value <= maximum else None
 
 
 @dataclass
@@ -36,7 +39,7 @@ class Preferences:
     language: Language | None = None
 
     @classmethod
-    def load(cls, directory):
+    def load(cls, directory: str | Path) -> Preferences:
         """Read the saved choices; a missing or broken file gives the defaults."""
         try:
             path = Path(directory) / FILE_NAME
@@ -73,7 +76,7 @@ class Preferences:
             language=saved_language(data.get("language")),
         )
 
-    def save(self, directory):
+    def save(self, directory: str | Path) -> None:
         data = {
             "profiles": self.profiles,
             "printer": self.printer,
