@@ -53,7 +53,7 @@ python -m pip_audit -r requirements.txt -r requirements-dev.txt
 ## Conventions
 
 - Code, comments, docstrings, test names and technical docs in English; interface text in Brazilian Portuguese.
-- `README.md` in English and `README.pt-BR.md` in Portuguese, with the same content and order.
+- `README.md` in English and `README.pt-BR.md` in Portuguese, with the same content in the same order: Try it, Features, Screenshots, How it works, Technical decisions, Quality, Development, How it was built, License. They present the project; the settings, the tests and the build are in `docs/DEVELOPMENT.md`. Besides the version of Python, no versions or test counts, and measurements come from `docs/performance.md`. `tests/test_replenishment.py` uses the example of "Order quantity".
 - Conventional Commits in English, in the imperative mood.
 - Screenshots in `docs/screenshots/<screen>-desktop-<theme>.webp`, 1440 px wide, up to about 150 KB each. The GIF of the batch is 960 px wide.
 - MIT license, and the discreet credit with the source link in the status bar and in the "Sobre" window.
