@@ -30,13 +30,13 @@ def suggest_replenishment(
     item: Item, lead_time_days: int | None
 ) -> Replenishment | None:
     """Return None when a stock column or the lead time is missing."""
-    values = (item.current_stock, item.minimum_stock, item.daily_usage)
-    if lead_time_days is None or any(value is None for value in values):
+    current, minimum, usage = item.current_stock, item.minimum_stock, item.daily_usage
+    if lead_time_days is None or current is None or minimum is None or usage is None:
         return None
 
-    reorder_point = math.ceil(item.daily_usage * lead_time_days + item.minimum_stock)
+    reorder_point = math.ceil(usage * lead_time_days + minimum)
     quantity = 0
-    if item.current_stock <= reorder_point:
-        target = reorder_point + item.daily_usage * COVERAGE_DAYS
-        quantity = max(0, math.ceil(target - item.current_stock))
+    if current <= reorder_point:
+        target = reorder_point + usage * COVERAGE_DAYS
+        quantity = max(0, math.ceil(target - current))
     return Replenishment(lead_time_days, reorder_point, quantity)

@@ -3,6 +3,7 @@
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal
 
 from core.models import Offer
 
@@ -13,11 +14,11 @@ class Comparison:
     best_lead_time: Offer | None = None
 
 
-def _lead_time(offer):
+def _lead_time(offer: Offer) -> float:
     return math.inf if offer.lead_time_days is None else offer.lead_time_days
 
 
-def _price(offer):
+def _price(offer: Offer) -> Decimal | float:
     return math.inf if offer.price is None else offer.price
 
 

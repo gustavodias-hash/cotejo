@@ -48,9 +48,10 @@ def normalize_ean(value: object) -> str:
     return digits if is_valid_ean(digits) else ""
 
 
-def _from_number(value) -> str:
+def _from_number(value: Real) -> str:
     try:
-        integer = int(value)
+        # Every real number of Python and of NumPy has __int__.
+        integer = int(value)  # type: ignore[call-overload]  # not in the stub of Real
     except OverflowError, ValueError:  # infinity and NaN
         return ""
     if integer != value or integer <= 0:

@@ -28,11 +28,11 @@ class LogEntry:
     # The level stays in the language of the message.
     label: str = ""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.label:
             object.__setattr__(self, "label", self.level.label)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.time:%H:%M:%S} [{self.label}] {self.message}"
 
 
@@ -46,17 +46,17 @@ class ActivityLog:
     def __init__(self, receive: Callable[[LogEntry], None]):
         self._receive = receive
 
-    def info(self, message: str):
+    def info(self, message: str) -> None:
         self._receive(LogEntry(LogLevel.INFO, message))
 
-    def warning(self, message: str):
+    def warning(self, message: str) -> None:
         self._receive(LogEntry(LogLevel.WARNING, message))
 
-    def error(self, message: str):
+    def error(self, message: str) -> None:
         self._receive(LogEntry(LogLevel.ERROR, message))
 
 
-def export_log(entries: Iterable[LogEntry], path: str | Path):
+def export_log(entries: Iterable[LogEntry], path: str | Path) -> None:
     """Write a CSV that opens in Excel, or plain text for any other extension.
 
     Excel separates the columns by the decimal separator that the language leaves

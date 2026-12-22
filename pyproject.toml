@@ -40,3 +40,15 @@ select = [
 quote-style = "double"
 indent-style = "space"
 line-ending = "lf"
+
+[tool.mypy]
+strict = true
+explicit_package_bases = true
+platform = "win32"
+
+# The interface, the demo, the tools and the tests: the body is checked, the annotation is optional.
+[[tool.mypy.overrides]]
+module = ["ui.*", "demo.*", "tools.*", "tests.*", "main"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false

@@ -2,12 +2,27 @@
 
 import logging
 from collections.abc import Callable, Sequence
+from typing import Protocol
 
 from core.activity_log import ActivityLog
 from core.i18n import format_number, text
 from core.models import Item
 
 logger = logging.getLogger(__name__)
+
+
+class BatchResource(Protocol):
+    """What stays open during the whole batch, such as a portal session."""
+
+    def start(self) -> None: ...
+
+    def close(self) -> None: ...
+
+
+class ItemProcessor(Protocol):
+    def start(self) -> None: ...
+
+    def process(self, item: Item) -> None: ...
 
 
 class BatchEngine:
@@ -19,8 +34,8 @@ class BatchEngine:
 
     def __init__(
         self,
-        resource,
-        processor,
+        resource: BatchResource,
+        processor: ItemProcessor,
         log: ActivityLog,
         progress: Callable[[int, int], None],
         cancel_exceptions: tuple[type[Exception], ...] = (),
@@ -35,7 +50,7 @@ class BatchEngine:
         self.stop_requested = False
         self.processed = 0
 
-    def run(self, items: Sequence[Item]):
+    def run(self, items: Sequence[Item]) -> None:
         if not items:
             self.log.warning(text("batch.no_items"))
             return
@@ -62,10 +77,10 @@ class BatchEngine:
         else:
             self.log.info(text.count("batch.completed", self.processed))
 
-    def stop(self):
+    def stop(self) -> None:
         self.stop_requested = True
 
-    def _process(self, item):
+    def _process(self, item: Item) -> None:
         try:
             self.processor.process(item)
         except (*self.cancel_exceptions, *self.fatal_exceptions):

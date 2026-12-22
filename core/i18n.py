@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 
 from core.messages import en, pt_br
@@ -21,7 +22,7 @@ def current_language() -> Language:
     return _active
 
 
-def use_language(language) -> None:
+def use_language(language: str) -> None:
     """Change the language of everything written from now on."""
     global _active
     _active = Language(language)
@@ -42,10 +43,10 @@ class Catalog:
             Language.PORTUGUESE: portuguese,
         }
 
-    def __call__(self, key: str, /, **values) -> str:
+    def __call__(self, key: str, /, **values: object) -> str:
         return self.texts[_active][key].format(**values)
 
-    def count(self, key: str, count: int, /, **values) -> str:
+    def count(self, key: str, count: int, /, **values: object) -> str:
         """Use the singular or the plural text, with the count already formatted."""
         form = "one" if count == 1 else "other"
         return self(f"{key}.{form}", count=format_number(count), **values)
@@ -58,13 +59,13 @@ class Catalog:
 text = Catalog(en.TEXTS, pt_br.TEXTS)
 
 
-def format_number(value, places=0) -> str:
+def format_number(value: Decimal | float, places: int = 0) -> str:
     """Write 1234.5 as 1,234.5 in English and as 1.234,5 in Portuguese."""
     number = f"{value:,.{places}f}"
     return number if _active == Language.ENGLISH else number.translate(_BRAZILIAN)
 
 
-def format_price(value) -> str:
+def format_price(value: Decimal | float | None) -> str:
     """Write a price in reais, which is the currency of every supplier."""
     return "-" if value is None else f"R$ {format_number(value, 2)}"
 
