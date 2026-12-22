@@ -125,7 +125,7 @@ As medições estão em [docs/performance.md](docs/performance.md), em inglês.
 
 ## Qualidade
 
-- **Testes:** a cada push, o CI roda lotes inteiros nos portais simulados, no Windows e no Linux, e confere a interface, o estilo e as dependências.
+- **Testes:** a cada push, o CI roda lotes inteiros nos portais simulados, no Windows e no Linux, e confere a interface, os tipos, o estilo e as dependências.
 - **Segurança:** portais só por HTTPS, limite de tamanho para cada página e arquivo, e releases que podem ser rastreadas até este repositório.
 - **Privacidade:** o Cotejo não coleta nem envia dados ao autor.
 

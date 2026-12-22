@@ -44,6 +44,9 @@ jobs:
       - name: Check Ruff formatting
         run: python -m ruff format --check .
 
+      - name: Check types
+        run: python -m mypy main.py core services operations config portals cotejo ui demo tools tests
+
       - name: Run tests
         run: python -m unittest discover -s tests -t . -v
 

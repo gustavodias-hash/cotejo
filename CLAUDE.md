@@ -11,6 +11,7 @@ python -m cotejo batch --demo --input demo/samples/en/replenishment-items.xlsx -
 python -m unittest discover -s tests -t .   # all tests, offline
 python -m ruff check .
 python -m ruff format --check .
+python -m mypy main.py core services operations config portals cotejo ui demo tools tests
 python -m demo.spreadsheets                 # regenerate demo/samples/
 python -m tools.capture_screenshots         # regenerate docs/screenshots/ and the GIFs in both languages, off screen
 python main.py --smoke-test                 # open the app off screen, check it and close it
@@ -49,6 +50,7 @@ python -m pip_audit -r requirements-lock.txt --ignore-vuln CVE-2026-137940
 - Widgets are used only from the interface thread; operations report through signals.
 - Each supplier has its own thread and session; the order of the results never depends on which one answers first.
 - `requirements.txt` and `requirements-dev.txt` list only the direct dependencies, with exact pins. `requirements-lock.txt` is generated from them, with every version and hash, and CI installs only from it. Never edit it by hand: the command is in `docs/DEVELOPMENT.md`, and `tests/test_dependencies.py` checks the three files.
+- `mypy --strict` has no errors. The core, the services and the headless mode annotate every function; in `ui/`, `demo/`, `tools/` and `tests/` the annotation is optional. `Any`, `cast` and `# type: ignore[code]` need the reason beside them.
 - The version is in `pyproject.toml`, `cotejo/__init__.py` and `CHANGELOG.md`; `tests/test_release.py` checks that they match.
 
 ## Conventions

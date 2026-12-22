@@ -125,7 +125,7 @@ The measurements are in [docs/performance.md](docs/performance.md).
 
 ## Quality
 
-- **Tests:** on each push, CI runs whole batches against the simulated portals, on Windows and Linux, and checks the interface, the style and the dependencies.
+- **Tests:** on each push, CI runs whole batches against the simulated portals, on Windows and Linux, and checks the interface, the types, the style and the dependencies.
 - **Security:** portals only over HTTPS, size limits for every page and file, and releases that can be traced to this repository.
 - **Privacy:** Cotejo does not collect data or send any to the author.
 

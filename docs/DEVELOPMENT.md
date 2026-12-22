@@ -147,9 +147,12 @@ CI runs these on every push, besides the tests:
 ```bash
 python -m ruff check .
 python -m ruff format --check .
+python -m mypy main.py core services operations config portals cotejo ui demo tools tests
 python -m pip check
 python -m pip_audit -r requirements-lock.txt --ignore-vuln CVE-2026-137940
 ```
+
+mypy runs in strict mode, with the types of Windows, so CI runs it only there. The configuration is in `pyproject.toml`: every function of the core, of the services and of the headless mode has its types; in `ui/`, `demo/`, `tools/` and `tests/` the body is checked and the annotation is optional. Use `Any`, `cast` or `# type: ignore[code]` only where a library has no types, with the reason beside it.
 
 `pip-audit` fails if any dependency, direct or not, has a known vulnerability. An exception needs its reason and a review date in this file.
 
