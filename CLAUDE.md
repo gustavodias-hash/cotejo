@@ -16,7 +16,7 @@ python -m tools.capture_screenshots         # regenerate docs/screenshots/ and t
 python main.py --smoke-test                 # open the app off screen, check it and close it
 python -m tools.build_release               # .zip, smoke test and SHA-256 in dist/, Windows only
 python -m tools.measure_batch               # time and memory of 5,000 items, off screen
-python -m pip_audit -r requirements.txt -r requirements-dev.txt
+python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940
 ```
 
 ## Structure

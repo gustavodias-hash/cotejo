@@ -56,8 +56,9 @@ jobs:
         run: python -m pip check
 
       # On Windows, because it also covers the requirement that only exists there.
+      # The ignored CVE is in Pillow 13.0.0 and has no published fix: see docs/DEVELOPMENT.md.
       - name: Look for known vulnerabilities
-        run: python -m pip_audit -r requirements.txt -r requirements-dev.txt
+        run: python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940
 
   # The demo mode and the tests run anywhere; the real printing tests are
   # skipped outside Windows.

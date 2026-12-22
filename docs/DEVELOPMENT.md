@@ -109,10 +109,14 @@ CI runs these on every push, besides the tests:
 python -m ruff check .
 python -m ruff format --check .
 python -m pip check
-python -m pip_audit -r requirements.txt -r requirements-dev.txt
+python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940
 ```
 
 `pip-audit` fails if any dependency, direct or not, has a known vulnerability. An exception needs its reason and a review date in this file.
+
+Current exception, to review on 2027-01-15:
+
+- **CVE-2026-137940, in Pillow 13.0.0.** The flaw is in ImageMath operations, which the project does not use, and Pillow is only in the development tools, outside the `.exe`. The fix is expected in Pillow 13.1.0; when it is published, update the pin and remove `--ignore-vuln` from CI, from this file and from `CLAUDE.md`.
 
 The interface tests also check the contrast of both themes, the smallest text size, the size of everything that can be clicked and that no screen needs to scroll in a 1366 × 768 display. The interface has no animations.
 
