@@ -4,6 +4,25 @@ All notable changes to this project are recorded in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-22
+
+### Added
+
+- English version of the whole program: interface, messages, results workbook, exported log, names of the PDF files, command line and demo. The Brazilian Portuguese version stays the same.
+- EN and PT buttons in the navigation bar. The change is immediate and keeps the loaded spreadsheet and the results on the screen.
+- `--lang en` and `--lang pt-BR` in the interface and in the command line, for one run.
+- Sample spreadsheets in English. The input spreadsheet accepts the names of the columns in both languages, whatever the language of the program.
+
+### Changed
+
+- The program starts in Portuguese on Portuguese systems and in English on the others, until a language is chosen. The choice is kept for the next time and also applies to the command line.
+- The sample spreadsheets are in `demo/samples/en` and `demo/samples/pt-BR`.
+- In English, the exported CSV uses commas between the columns, as Excel expects there.
+
+### Fixed
+
+- Messages with a single item are in the singular.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added
@@ -47,5 +66,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Demo mode with two simulated portals and synthetic data.
 - Windows package with a SHA-256 checksum.
 
+[1.2.0]: https://github.com/gustavodias-hash/cotejo/releases/tag/v1.2.0
 [1.1.0]: https://github.com/gustavodias-hash/cotejo/releases/tag/v1.1.0
 [1.0.0]: https://github.com/gustavodias-hash/cotejo/releases/tag/v1.0.0

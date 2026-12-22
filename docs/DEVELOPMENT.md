@@ -18,7 +18,7 @@ Activate it with `.venv\Scripts\activate` on Windows or `source .venv/bin/activa
 main.py       interface entry point
 cotejo/       headless mode
 config/       settings, preferences and portal profiles
-core/         batch engine, EAN-13, comparison, replenishment and changes
+core/         batch engine, EAN-13, comparison, replenishment, changes and languages
 operations/   jobs shared by the interface and the headless mode
 portals/      steps of each portal for one item
 services/     HTTP client, parser, spreadsheets, history and printing
@@ -48,7 +48,7 @@ Copy `.env.example` to `.env`, beside `main.py` or `Cotejo.exe`. Every value is 
 
 ### Passwords
 
-Save the password in the vault of the system: in the settings screen, type it, check "Lembrar senha neste computador" and save. On Windows it goes to the Credential Manager, under the name `Cotejo`, and never to a file of the program. "Esquecer senha" removes it.
+Save the password in the vault of the system: in the settings screen, type it, check "Remember password on this computer" and save. On Windows it goes to the Credential Manager, under the name `Cotejo`, and never to a file of the program. "Forget password" removes it.
 
 `.env` also accepts a password, but keeps it in plain text: anyone who can read the file can read the password. Use it only where there is no vault, such as a Linux server without a desktop, where the option does not appear.
 
@@ -71,9 +71,35 @@ A redirect from `https` to `http` is refused. These values are in `services/port
 | `--input`, `--output` | Spreadsheet of items and workbook to write |
 | `--profiles` | Names of the profiles, separated by commas. Without it, the choice saved in the settings screen is used |
 | `--log` | Exports the log to a `.csv` or `.txt` file |
+| `--lang` | `en` or `pt-BR`, for this run only. See [Languages](#languages) |
 | `--demo` | Uses the simulated portals |
 
 Ctrl+C stops the batch after the current step and saves the partial result. If the output file is open in another program, the result goes to a new file with the date and time in its name. In the Windows Task Scheduler, start `.venv\Scripts\python.exe` with these arguments and set "Start in" to the project folder.
+
+## Languages
+
+The program is in English and in Brazilian Portuguese. The language of a run is the first of these that is valid:
+
+1. `--lang en` or `--lang pt-BR`, which is not saved;
+2. the choice made with the EN and PT buttons, in the `language` field of `preferences.json`;
+3. the language of the system: Portuguese on a Portuguese system and English on the others.
+
+The headless mode follows the same order. The rule is in `config/language.py`.
+
+| Texts | Where |
+|---|---|
+| Interface, messages, workbook, log and command line | `core/messages/en.py` and `core/messages/pt_br.py` |
+| Simulated portals, products, PDFs and names of the samples | `demo/messages/en.py` and `demo/messages/pt_br.py` |
+
+To add a text:
+
+1. Create the same key in both catalogs. Write the English for the reader, never word by word. A text with a count needs one key that ends in `.one` and another in `.other`.
+2. Ask for it when it is shown, with `text("key")` or `text.count("key", count)` from `core/i18n.py`. A text read when a module is imported stays in the first language.
+3. In a widget, write the text in its `refresh_language` method, which runs again when the language changes.
+
+The tests fail when a key is missing, is not used or exists in one language only, and when there is Portuguese text outside the catalogs.
+
+These do not change with the language: names of the suppliers, accounts and paths of the simulated portals, profiles, variables of `.env`, the name `Cotejo` in the password vault, what the user typed, the currency and the numbers inside the simulated portals. In the saved runs, `ChangeKind` keeps the values `Preço` and `Estoque`, so the runs of earlier versions still open. The names of the columns of the input spreadsheet are accepted in both languages, always.
 
 ## Dependencies
 
@@ -128,7 +154,7 @@ The interface tests also check the contrast of both themes, the smallest text si
 python -m tools.capture_screenshots
 ```
 
-This runs the demo batches in the real interface, off screen, and rewrites the screenshots and the GIF in `docs/screenshots/`. The command that renders `docs/social-preview.png` is in [tools/social-preview.html](../tools/social-preview.html).
+This runs the demo batches in the real interface, off screen, and rewrites the screenshots and the GIFs in `docs/screenshots/`, in both languages. The names of the ones in Portuguese end in `-pt`. The command that renders `docs/social-preview.png` is in [tools/social-preview.html](../tools/social-preview.html).
 
 ## Build
 
@@ -146,18 +172,18 @@ The command:
 4. extracts the `.zip` to a temporary folder and runs `Cotejo.exe --smoke-test` there, off screen;
 5. writes the SHA-256 in a file beside the `.zip`.
 
-`--smoke-test` also works with `python main.py`. It checks that the password vault of Windows is found, without writing to it, reads the sample spreadsheets, runs a batch against the simulated portals, opens the main window and the "Sobre" window, closes everything and returns 0. If something fails, it returns 1 and writes the reason to `smoke-test-error.log`, beside the program.
+`--smoke-test` also works with `python main.py`. It checks that the password vault of Windows is found, without writing to it, reads the sample spreadsheets, runs a batch against the simulated portals, opens the main window and the "About" window in both languages, closes everything and returns 0. If something fails, it returns 1 and writes the reason to `smoke-test-error.log`, beside the program.
 
 ## Release
 
 1. Change the version in `pyproject.toml` and `cotejo/__init__.py`, and describe it in `CHANGELOG.md`. A test checks that the three match.
 2. Push to `main` and wait for CI.
-3. Create and push the tag, such as `v1.1.0`. CI runs the tests again, builds the package, attests where it was built and attaches the `.zip` and the `.sha256` file to a draft release.
+3. Create and push the tag, such as `v1.2.0`. CI runs the tests again, builds the package, attests where it was built and attaches the `.zip` and the `.sha256` file to a draft release.
 4. Download the `.zip` of the draft and check it in PowerShell:
 
    ```powershell
-   Get-FileHash .\Cotejo-v1.1.0-windows-x64.zip   # the same value as in the .sha256 file
-   gh attestation verify .\Cotejo-v1.1.0-windows-x64.zip -R gustavodias-hash/cotejo
+   Get-FileHash .\Cotejo-v1.2.0-windows-x64.zip   # the same value as in the .sha256 file
+   gh attestation verify .\Cotejo-v1.2.0-windows-x64.zip -R gustavodias-hash/cotejo
    ```
 
 5. Extract it, run `Cotejo.exe --smoke-test` with `QT_QPA_PLATFORM=offscreen`, write the notes and publish the release. A published release is immutable, so a correction is always a new version.

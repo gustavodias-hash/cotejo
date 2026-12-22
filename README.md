@@ -13,7 +13,7 @@ A desktop app that looks up stock, price and lead time for a spreadsheet of item
 
 > The suppliers, portals and products in this repository are fictional.
 
-Some suppliers only show stock and prices on their website, behind a login, one product at a time. Cotejo reads a spreadsheet of items, searches each one on the portals you choose and puts the answers side by side in a new workbook. The interface is in Brazilian Portuguese.
+Some suppliers only show stock and prices on their website, behind a login, one product at a time. Cotejo reads a spreadsheet of items, searches each one on the portals you choose and puts the answers side by side in a new workbook. The interface is in English and Brazilian Portuguese.
 
 **Stack:** Python, PySide6 (Qt), Requests, pandas, openpyxl and PyInstaller.
 
@@ -31,7 +31,7 @@ The program is not signed, so Windows may show a warning the first time. To chec
 gh attestation verify (Get-Item Cotejo-*-windows-x64.zip) -R gustavodias-hash/cotejo
 ```
 
-The demo starts two supplier sites on your own computer. The file dialog opens in a folder with sample spreadsheets; start with `itens-reposicao.xlsx`. To run it from the source code, see [Development](#development).
+The demo starts two supplier sites on your own computer. The file dialog opens in a folder with sample spreadsheets; start with `replenishment-items.xlsx`. The program follows the language of the system, and the EN and PT buttons at the top change it at any moment. To run it from the source code, see [Development](#development).
 
 ## Features
 
@@ -41,7 +41,7 @@ The demo starts two supplier sites on your own computer. The file dialog opens i
 - History of runs, with the prices and stock that changed since the previous one
 - Quotes and datasheets in PDF, saved to a folder or with the first page sent to the printer
 - Command line for scheduled runs
-- Light and dark themes
+- Interface, workbooks and demo in English or Portuguese, with light and dark themes
 
 ## Screenshots
 
@@ -104,10 +104,10 @@ The lead time comes from the supplier with the best price, and nothing is sugges
 ### Command line
 
 ```bash
-python -m cotejo batch --demo --input demo/samples/itens-reposicao.xlsx --output output/resultado.xlsx
+python -m cotejo batch --demo --input demo/samples/en/replenishment-items.xlsx --output output/results.xlsx
 ```
 
-It exits with 0 when the batch is complete, 1 when it fails, 2 when an argument or setting is wrong and 130 when it is interrupted.
+It exits with 0 when the batch is complete, 1 when it fails, 2 when an argument or setting is wrong and 130 when it is interrupted. `--lang en` or `--lang pt-BR` sets the language of the messages and of the workbook.
 
 ### Real portals
 

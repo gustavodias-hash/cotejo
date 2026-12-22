@@ -1,6 +1,6 @@
 [project]
 name = "cotejo"
-version = "1.1.0"
+version = "1.2.0"
 description = "Desktop app that looks up stock, price and lead time on supplier portals without an API."
 readme = "README.md"
 requires-python = ">=3.14"

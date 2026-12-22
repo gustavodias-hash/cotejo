@@ -9,11 +9,11 @@ Um programa que consulta estoque, preço e prazo de uma planilha de itens em por
 
 **[Baixar para Windows](https://github.com/gustavodias-hash/cotejo/releases/latest)**, com um modo demo que não precisa de conta
 
-![Lote de 25 itens consultado em dois fornecedores simulados](docs/screenshots/lookup-batch-desktop-light.gif)
+![Lote de 25 itens consultado em dois fornecedores simulados](docs/screenshots/lookup-batch-desktop-light-pt.gif)
 
 > Os fornecedores, os portais e os produtos deste repositório são fictícios.
 
-Alguns fornecedores só mostram estoque e preço no site, atrás de um login, um produto por vez. O Cotejo lê uma planilha de itens, busca cada um nos portais que você escolher e põe as respostas lado a lado em uma planilha nova. A interface é em português.
+Alguns fornecedores só mostram estoque e preço no site, atrás de um login, um produto por vez. O Cotejo lê uma planilha de itens, busca cada um nos portais que você escolher e põe as respostas lado a lado em uma planilha nova. A interface é em português e em inglês.
 
 **Stack:** Python, PySide6 (Qt), Requests, pandas, openpyxl e PyInstaller.
 
@@ -31,7 +31,7 @@ O programa não é assinado, então o Windows pode mostrar um aviso na primeira 
 gh attestation verify (Get-Item Cotejo-*-windows-x64.zip) -R gustavodias-hash/cotejo
 ```
 
-O modo demo abre dois sites de fornecedores no seu próprio computador. A janela de arquivos já abre em uma pasta com planilhas de exemplo; comece pela `itens-reposicao.xlsx`. Para rodar pelo código-fonte, veja [Desenvolvimento](#desenvolvimento).
+O modo demo abre dois sites de fornecedores no seu próprio computador. A janela de arquivos já abre em uma pasta com planilhas de exemplo; comece pela `itens-reposicao.xlsx`. O programa segue o idioma do sistema, e os botões EN e PT no topo trocam a qualquer momento. Para rodar pelo código-fonte, veja [Desenvolvimento](#desenvolvimento).
 
 ## Recursos
 
@@ -41,7 +41,7 @@ O modo demo abre dois sites de fornecedores no seu próprio computador. A janela
 - Histórico das execuções, com os preços e estoques que mudaram desde a anterior
 - Cotações e fichas técnicas em PDF, salvas em uma pasta ou com a primeira página enviada à impressora
 - Linha de comando para rodar em horários programados
-- Temas claro e escuro
+- Interface, planilhas e demo em português ou em inglês, com temas claro e escuro
 
 ## Telas
 
@@ -49,15 +49,15 @@ O modo demo abre dois sites de fornecedores no seu próprio computador. A janela
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-batch-desktop-dark.webp">
-        <img src="docs/screenshots/lookup-batch-desktop-light.webp" alt="Lote concluído, com a melhor oferta de cada item">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-batch-desktop-dark-pt.webp">
+        <img src="docs/screenshots/lookup-batch-desktop-light-pt.webp" alt="Lote concluído, com a melhor oferta de cada item">
       </picture>
       <br><sub>Lote concluído</sub>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-desktop-dark.webp">
-        <img src="docs/screenshots/history-desktop-light.webp" alt="Histórico das execuções, com as mudanças de preço e estoque">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-desktop-dark-pt.webp">
+        <img src="docs/screenshots/history-desktop-light-pt.webp" alt="Histórico das execuções, com as mudanças de preço e estoque">
       </picture>
       <br><sub>Histórico e mudanças</sub>
     </td>
@@ -65,15 +65,15 @@ O modo demo abre dois sites de fornecedores no seu próprio computador. A janela
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-item-desktop-dark.webp">
-        <img src="docs/screenshots/lookup-item-desktop-light.webp" alt="Ofertas de dois fornecedores para um item">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-item-desktop-dark-pt.webp">
+        <img src="docs/screenshots/lookup-item-desktop-light-pt.webp" alt="Ofertas de dois fornecedores para um item">
       </picture>
       <br><sub>Um item</sub>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-desktop-dark.webp">
-        <img src="docs/screenshots/settings-desktop-light.webp" alt="Configurações, com as contas dos fornecedores">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-desktop-dark-pt.webp">
+        <img src="docs/screenshots/settings-desktop-light-pt.webp" alt="Configurações, com as contas dos fornecedores">
       </picture>
       <br><sub>Configurações</sub>
     </td>
@@ -104,10 +104,10 @@ O prazo é o do fornecedor com o melhor preço, e nada é sugerido enquanto o es
 ### Linha de comando
 
 ```bash
-python -m cotejo batch --demo --input demo/samples/itens-reposicao.xlsx --output output/resultado.xlsx
+python -m cotejo batch --demo --input demo/samples/pt-BR/itens-reposicao.xlsx --output output/resultado.xlsx
 ```
 
-O código de saída é 0 quando o lote termina, 1 quando falha, 2 quando um argumento ou configuração está errado e 130 quando é interrompido.
+O código de saída é 0 quando o lote termina, 1 quando falha, 2 quando um argumento ou configuração está errado e 130 quando é interrompido. `--lang pt-BR` ou `--lang en` define o idioma das mensagens e da planilha.
 
 ### Portais reais
 
