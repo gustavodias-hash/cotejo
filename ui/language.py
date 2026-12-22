@@ -22,7 +22,7 @@ QT_TRANSLATIONS = {Language.PORTUGUESE: "qtbase_pt_BR"}
 Phrase = str | Callable[[], str]
 
 
-def phrase(key, **values) -> Phrase:
+def phrase(key: str, **values: object) -> Callable[[], str]:
     """Keep a text of the catalog as a function instead of writing it now."""
     return partial(text, key, **values)
 
@@ -43,7 +43,7 @@ class LanguageManager(QObject):
 
     def __init__(self):
         super().__init__()
-        self._translator = None
+        self._translator: QTranslator | None = None
 
     @property
     def current(self) -> Language:
@@ -65,16 +65,15 @@ class LanguageManager(QObject):
 
     def translate_qt(self):
         """Use the texts of Qt itself in the current language."""
-        app = QCoreApplication.instance()
         if self._translator is not None:
-            app.removeTranslator(self._translator)
+            QCoreApplication.removeTranslator(self._translator)
             self._translator = None
         name = QT_TRANSLATIONS.get(self.current)
         if name is not None:
             directory = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
             translator = QTranslator()
             if translator.load(name, directory):
-                app.installTranslator(translator)
+                QCoreApplication.installTranslator(translator)
                 self._translator = translator
 
 

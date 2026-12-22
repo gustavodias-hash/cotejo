@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.activity_log import LogLevel, export_log
+from core.activity_log import LogEntry, LogLevel, export_log
 from core.i18n import text
 from ui.language import Phrase, language_manager, phrase, written
 from ui.theme import SPACE, label, mono_font
@@ -44,8 +44,8 @@ class LogPanel(QWidget):
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.placeholder = placeholder
-        self.entries = []
-        self._waiting = []
+        self.entries: list[LogEntry] = []
+        self._waiting: list[LogEntry] = []
         self._timer = group_updates(self, self.show_waiting)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

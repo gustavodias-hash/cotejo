@@ -135,7 +135,7 @@ class DataTable(QTableView):
         self.columns = columns
         self.theme_manager = theme_manager
         self._rows = _Rows(columns, theme_manager, self)
-        self._waiting = []
+        self._waiting: list[list[Cell]] = []
         self._timer = group_updates(self, self.show_waiting)
         self.setModel(self._rows)
         self.selectionModel().selectionChanged.connect(

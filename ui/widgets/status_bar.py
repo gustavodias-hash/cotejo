@@ -48,8 +48,8 @@ class StatusBar(QStatusBar):
     def refresh_theme(self):
         colors = self.theme_manager.colors
         self.credits.setText(f"{author_text(colors)} · {source_link(colors)}")
-        if self.demo:
-            settings = app_state.settings
+        settings = app_state.settings
+        if self.demo and settings.demo is not None:
             links = " · ".join(
                 link(account.base_url, settings.profile(name).label, colors)
                 for name, account in settings.demo.accounts.items()

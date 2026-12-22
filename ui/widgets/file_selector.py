@@ -38,7 +38,7 @@ class FileSelector(QFrame):
     def __init__(self, choose, parent=None):
         super().__init__(parent)
         self.path = ""
-        self.error = ""
+        self.error: Phrase = ""
         self._choose = choose
         self._pending = False
         self.runner = OperationRunner(self)

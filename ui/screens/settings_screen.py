@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QSpinBox,
     QVBoxLayout,
+    QWidget,
 )
 
 from config import vault
@@ -19,6 +20,7 @@ from config.preferences import PortalLimits
 from config.profile import (
     MAXIMUM_ATTEMPTS,
     MAXIMUM_REQUESTS_PER_SECOND,
+    PortalProfile,
     ProfileError,
     load_profile,
 )
@@ -51,11 +53,12 @@ class SupplierRow:
 
     def __init__(self, name, test_access, forget_password):
         self.name = name
-        self.original = None
+        self.supplier = name
+        self.original: PortalProfile | None = None
         self.selected = QCheckBox(name)
         self.address = link_label("muted")
         self.status = label("")
-        self.widgets = (self.selected,)
+        self.widgets: tuple[QWidget, ...] = (self.selected,)
         try:
             self.original = self._load()
         except ProfileError:
@@ -65,7 +68,8 @@ class SupplierRow:
 
         connection = app_state.settings.connection(name)
         self.base_url = connection.account.base_url
-        self.selected.setText(self.original.label)
+        self.supplier = self.original.label
+        self.selected.setText(self.supplier)
         self.selected.setChecked(name in app_state.settings.selected_profiles())
         self.username = QLineEdit(connection.account.username)
         self.password = QLineEdit(connection.account.password)
@@ -97,7 +101,7 @@ class SupplierRow:
             self.remember.setEnabled(False)
         self.show_remembered()
 
-    def _load(self):
+    def _load(self) -> PortalProfile:
         return load_profile(self.name, app_state.settings.profiles_directory)
 
     def _profile_problem(self):
@@ -113,7 +117,7 @@ class SupplierRow:
         rewrite(self.status)
         if not self.usable:
             return
-        supplier = self.original.label
+        supplier = self.supplier
         for (key, _hint), field in zip(TITLES[1:], self.fields):
             name = text("settings.field_of", field=text(key), supplier=supplier)
             field.setAccessibleName(name)
@@ -186,6 +190,8 @@ class SupplierRow:
 
     def limits(self):
         """Save only what differs from the profile, so its updates still apply."""
+        if self.original is None:
+            raise ValueError("A supplier without a valid profile has no limits.")
         profile = self.original.limits
         rate, attempts = round(self.rate.value(), 1), self.attempts.value()
         return PortalLimits(
@@ -200,7 +206,7 @@ class SettingsScreen(RunnerPage):
     def __init__(self, theme_manager, parent=None):
         super().__init__(theme_manager, parent)
         settings = app_state.settings
-        self._tested_row = None
+        self._tested_row: SupplierRow | None = None
         self._printers_loaded = False
         self.rows = [
             SupplierRow(name, self.test_access, self.forget_password)
@@ -354,7 +360,7 @@ class SettingsScreen(RunnerPage):
                 row.update_vault()
             except vault.VaultError:
                 show_phrase(row.status, phrase("settings.vault_not_changed"), "error")
-                problem = partial(self._vault_problem, row.original.label)
+                problem = partial(self._vault_problem, row.supplier)
                 show_phrase(self.message, problem, "error")
                 return
         show_phrase(self.message, phrase("settings.saved"), "success")
@@ -365,7 +371,7 @@ class SettingsScreen(RunnerPage):
         return text("settings.supplier_error", supplier=supplier, error=error)
 
     def finish_operation(self, outcome):
-        if self.runner.kind == "access":
+        if self.runner.kind == "access" and self._tested_row is not None:
             status = self._tested_row.status
             if outcome.status == "completed":
                 show_phrase(status, phrase("settings.access_confirmed"), "success")

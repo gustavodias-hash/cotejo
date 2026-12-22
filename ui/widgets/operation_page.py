@@ -127,19 +127,21 @@ class OperationPage(RunnerPage):
         self.operation.set_status(message, role)
         self.state_changed.emit(message if state is None else state, role)
 
-    def launch(self, kind, job, status, measured=True):
+    def launch_operation(self, kind, job, status, measured=True):
+        """Launch a job and show ``status`` and the progress in the panel."""
         if not self.can_start():
             return False
         self.operation.set_progress(0, 0)
         self.operation.set_busy(True, measured)
         self.set_status(status, "info")
-        started = super().launch(kind, job)
+        started = self.launch(kind, job)
         self.operation.stop_button.setFocus()
         return started
 
     @Slot()
     def stop(self):
-        if self.runner.busy and not self.runner.context.cancel_event.is_set():
+        context = self.runner.context
+        if context is not None and not context.cancel_event.is_set():
             self.runner.cancel()
             self.set_status(phrase("operation.stopping"), "warning")
             # A disabled button loses the focus; it goes back when the job ends.

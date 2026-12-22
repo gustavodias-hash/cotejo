@@ -168,7 +168,7 @@ class LookupScreen(OperationPage):
         self.result.begin_item(term)
         self._share_height(ITEM_SIZES)
         job = partial(run_manual, term=term, connections=connections)
-        self.launch("manual", job, phrase("lookup.searching"), measured=False)
+        self.launch_operation("manual", job, phrase("lookup.searching"), measured=False)
 
     def start_execution(self):
         if not self.can_start():
@@ -202,7 +202,7 @@ class LookupScreen(OperationPage):
             notice=settings.notice,
         )
         job = partial(run_batch, request=request)
-        self.launch("batch", job, phrase("lookup.running"))
+        self.launch_operation("batch", job, phrase("lookup.running"))
 
     def show_partial_item(self, result):
         if not self._disposed:

@@ -330,7 +330,8 @@ class ThemeManager(QObject):
             settings if settings is not None else QSettings("Cotejo", "Cotejo")
         )
         try:
-            self.current = Theme(self.settings.value("appearance/theme", "light"))
+            saved = str(self.settings.value("appearance/theme", "light"))
+            self.current = Theme(saved)
         except ValueError, TypeError:
             self.current = Theme.LIGHT
         apply_theme(self.app, self.current)

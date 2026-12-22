@@ -186,7 +186,7 @@ class DocumentsScreen(OperationPage):
             kind=DocumentKind(self.kind_box.currentData()),
             delivery=delivery,
         )
-        self.launch("documents", job, phrase("documents.downloading"))
+        self.launch_operation("documents", job, phrase("documents.downloading"))
 
     def finish_operation(self, outcome):
         super().finish_operation(outcome)

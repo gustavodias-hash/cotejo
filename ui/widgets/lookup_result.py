@@ -184,7 +184,7 @@ class LookupResult(QWidget):
         self.open_button.setText(text("result.open"))
         self.title.setText(written(self._title))
         self._summarize(rewritable(self._summary), self._summary_role)
-        table = self.tables.currentWidget()
+        table = self._current_table
         table.rewrite_rows(self._rows())
         if not table.row_count and not table.placeholder:
             table.set_placeholder(phrase("result.empty"))
@@ -192,6 +192,10 @@ class LookupResult(QWidget):
     @property
     def shows_batch(self):
         return self.tables.currentWidget() is self.items_table
+
+    @property
+    def _current_table(self) -> DataTable:
+        return self.items_table if self.shows_batch else self.offers_table
 
     def begin_item(self, term):
         self._reset(self.offers_table, phrase("result.searching", term=term))
@@ -226,7 +230,7 @@ class LookupResult(QWidget):
 
     def show_message(self, message: Phrase, tone="text_secondary"):
         """Explain why there is no result; items already shown stay."""
-        table = self.tables.currentWidget()
+        table = self._current_table
         table.set_placeholder(message, tone)
         if table.row_count:
             self._summarize(message, "error" if tone == "danger" else "neutral")

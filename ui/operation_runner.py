@@ -38,9 +38,9 @@ class OperationRunner(QObject):
         super().__init__(parent)
         self.bridge = _Bridge(self)
         self.bridge.delivered.connect(self._receive, Qt.ConnectionType.QueuedConnection)
-        self._worker = None
-        self.context = None
-        self.kind = None
+        self._worker: threading.Thread | None = None
+        self.context: OperationContext | None = None
+        self.kind: str | None = None
         self._generation = 0
         self._outcome = None
         self._accepting = True
