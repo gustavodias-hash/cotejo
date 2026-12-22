@@ -60,3 +60,16 @@ python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CV
 - MIT license, and the discreet credit with the source link in the status bar and in the "About" window.
 - SemVer. A `v*` tag makes CI build a draft release with the package, its checksum and its attestation, published by hand. A published release is immutable.
 - GitHub Actions are pinned by commit SHA, with the version in a comment, and only the release job has more than read permission.
+
+### Shared standards
+
+- The rules live outside this repository, in Portuguese. `../PADRAO-REPOSITORIOS.md` covers the repository itself. Before a change, read the matching file, and finish with its self-review:
+  - `../DIRETRIZES-INTERFACE.md`: a screen, a style or an interface text.
+  - `../DIRETRIZES-SEGURANCA.md`: code, configuration or infrastructure.
+  - `../DIRETRIZES-BANCO-DADOS.md`: a schema, a migration or a query.
+  - `../DIRETRIZES-ARQUITETURA.md`: a module, an API, an integration or error handling.
+  - `../DIRETRIZES-TESTES.md`: any new behavior, any bug fix and the test suite.
+  - `../DIRETRIZES-OPERACAO.md`: only if the next item says that operations are on.
+- Interface: **Qt**, level **2**. Security: **Desktop**, level **2**. Database: none. Architecture: **Desktop and CLI**, level **2**. Tests: **Desktop and CLI**, level **2**. Operations: **off**.
+- Open an `../INTERFACE-*.md`, `../SEGURANCA-*.md`, `../BANCO-*.md`, `../ARQUITETURA-*.md`, `../TESTES-*.md` or `../OPERACAO-*.md` file only when a routing table asks for it. They are a repertoire to decide from, not a checklist.
+- The published look, structure and contracts of this project win. Any other exception goes in "Exceptions to the standard", with a reason, an owner and a review date.
