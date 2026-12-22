@@ -70,14 +70,16 @@ def _is_project_call():
             if not filename.startswith("<"):
                 try:
                     path = Path(filename).resolve()
-                    if path == project_root or project_root in path.parents:
-                        return True
+                    # The dependencies come first: a virtual environment is often
+                    # inside the folder of the project.
                     if any(
                         path == dependency
                         or dependency in path.parents
                         for dependency in dependency_paths
                     ):
                         return False
+                    if path == project_root or project_root in path.parents:
+                        return True
                 except (OSError, RuntimeError, ValueError):
                     pass
             frame = frame.f_back
@@ -544,6 +546,26 @@ class PythonStructureTests(unittest.TestCase):
                     self.fail(
                         f"import failed: {module}; code {result.returncode}; {reason}"
                     )
+
+    @unittest.skipUnless(sys.platform == "win32", "the system query is of Windows")
+    def test_slow_system_query_of_a_dependency_is_not_a_side_effect(self):
+        # When the query of the version fails, Python runs "ver" instead.
+        failing_query = (
+            "import platform\n"
+            "def _fail(*args, **kwargs): raise OSError('busy')\n"
+            "platform._wmi_query = _fail\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", failing_query + _SAFE_IMPORT_CODE]
+            + ["config.settings"],
+            cwd=PROJECT_ROOT,
+            env=_import_environment(),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_internal_imports_have_no_cycles(self):
         sources, packages = _production_sources()
