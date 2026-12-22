@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class _Bridge(QObject):
-    event = Signal(int, str, object)
+    delivered = Signal(int, str, object)
 
 
 def _execute(job, context, bridge, generation):
@@ -24,7 +24,7 @@ def _execute(job, context, bridge, generation):
     except Exception:
         logger.debug("Job failed", exc_info=True)
         result = Outcome("error", error=text("operation.failed"))
-    bridge.event.emit(generation, "terminal", result)
+    bridge.delivered.emit(generation, "terminal", result)
 
 
 class OperationRunner(QObject):
@@ -37,8 +37,8 @@ class OperationRunner(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.bridge = _Bridge(self)
-        self.bridge.event.connect(self._receive, Qt.ConnectionType.QueuedConnection)
-        self.thread = None
+        self.bridge.delivered.connect(self._receive, Qt.ConnectionType.QueuedConnection)
+        self._worker = None
         self.context = None
         self.kind = None
         self._generation = 0
@@ -51,7 +51,7 @@ class OperationRunner(QObject):
 
     @property
     def busy(self):
-        return self.thread is not None
+        return self._worker is not None
 
     def start(self, kind, job):
         if self.busy or not self._accepting:
@@ -61,19 +61,19 @@ class OperationRunner(QObject):
         bridge = self.bridge
         self.kind = kind
         self.context = OperationContext(
-            lambda event, payload: bridge.event.emit(generation, event, payload)
+            lambda event, payload: bridge.delivered.emit(generation, event, payload)
         )
         self._outcome = None
         try:
-            self.thread = threading.Thread(
+            self._worker = threading.Thread(
                 target=_execute,
                 args=(job, self.context, bridge, generation),
                 name=f"operation-{kind}",
                 daemon=False,
             )
-            self.thread.start()
+            self._worker.start()
         except Exception:
-            self.thread = None
+            self._worker = None
             self.context = None
             self.finished.emit(Outcome("error", error=text("operation.not_started")))
             return True
@@ -114,14 +114,14 @@ class OperationRunner(QObject):
     def _reap(self):
         # The terminal signal may arrive before Thread.run actually returns.
         # The timer covers only this short gap; there is no polling during work.
-        if self.thread is None:
+        if self._worker is None:
             return
-        if self.thread.is_alive():
+        if self._worker.is_alive():
             self._reap_timer.start()
             return
         self._reap_timer.stop()
-        self.thread.join(timeout=0)
-        self.thread = None
+        self._worker.join(timeout=0)
+        self._worker = None
         self.context = None
         outcome = self._outcome
         self.busy_changed.emit(False)
