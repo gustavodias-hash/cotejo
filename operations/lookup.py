@@ -1,16 +1,18 @@
 """Supplier lookups: one item typed by hand or a whole spreadsheet."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from config.settings import Connection
 from core.batch_engine import BatchEngine
 from core.changes import find_changes
 from core.i18n import format_moment, format_number, text
-from core.models import item_from_term
+from core.models import Item, item_from_term
 from core.results import ItemResult
-from operations.context import OperationCancelledError, Outcome
+from operations.context import OperationCancelledError, OperationContext, Outcome
 from portals.supplier.processor import SupplierProcessor
 from services.history_service import (
     CANCELLED,
@@ -30,9 +32,9 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class BatchRequest:
-    input_file: str
-    output_path: str
-    connections: list
+    input_file: str | Path
+    output_path: str | Path
+    connections: Sequence[Connection]
     data_directory: Path
     notice: str = ""
 
@@ -43,7 +45,9 @@ class BatchResult:
     path: Path
 
 
-def run_manual(context, term, connections):
+def run_manual(
+    context: OperationContext, term: str, connections: Sequence[Connection]
+) -> Outcome[ItemResult]:
     """Look up one EAN, SKU or description in every supplier."""
     pool = SupplierPool(connections, context.log, context.cancel_event)
     try:
@@ -66,7 +70,7 @@ def run_manual(context, term, connections):
         pool.close()
 
 
-def run_batch(context, request: BatchRequest) -> Outcome:
+def run_batch(context: OperationContext, request: BatchRequest) -> Outcome[BatchResult]:
     """Process the spreadsheet, write the workbook and save the run.
 
     An interruption or a failure still delivers the items already answered.
@@ -98,7 +102,9 @@ def run_batch(context, request: BatchRequest) -> Outcome:
         return Outcome(FAILED, error=text("batch.lookup_failed"))
 
 
-def _query_items(context, items, connections):
+def _query_items(
+    context: OperationContext, items: Sequence[Item], connections: Sequence[Connection]
+) -> tuple[str, str, list[ItemResult]]:
     pool = SupplierPool(connections, context.log, context.cancel_event)
     processor = SupplierProcessor(pool, context.log, context.item)
     engine = BatchEngine(
@@ -118,7 +124,13 @@ def _query_items(context, items, connections):
     return status, "", processor.results
 
 
-def _deliver(context, request, started_at, status, results):
+def _deliver(
+    context: OperationContext,
+    request: BatchRequest,
+    started_at: datetime,
+    status: str,
+    results: Sequence[ItemResult],
+) -> BatchResult:
     history = HistoryService(request.data_directory)
     previous = history.last_completed()
     input_name = Path(request.input_file).name

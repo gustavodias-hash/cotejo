@@ -2,11 +2,14 @@
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
+from config.profile import DocumentKind
+from config.settings import Connection
 from core.batch_engine import BatchEngine
 from core.i18n import text
-from operations.context import OperationCancelledError, Outcome
-from portals.documents.processor import DocumentsProcessor
+from operations.context import OperationCancelledError, OperationContext, Outcome
+from portals.documents.processor import Delivery, DocumentsProcessor
 from services.documents_portal_service import DocumentsPortalService
 from services.item_reader import ItemSheetError, read_items
 from services.portal_service import PortalCancelledError, PortalServiceError
@@ -29,7 +32,9 @@ class DocumentsResult:
     missing: int
 
 
-def load_printers(context):
+def load_printers(
+    context: OperationContext,
+) -> Outcome[tuple[list[str], str | None]]:
     """Return the installed printers and the default one."""
     context.check_cancelled()
     if not printing_supported():
@@ -39,7 +44,13 @@ def load_printers(context):
     return Outcome(data=(printers, get_default_printer() if printers else None))
 
 
-def run_batch(context, input_file, connection, kind, delivery):
+def run_batch(
+    context: OperationContext,
+    input_file: str | Path,
+    connection: Connection,
+    kind: DocumentKind,
+    delivery: Delivery,
+) -> Outcome[DocumentsResult]:
     """Download one document per item and hand it to ``delivery``."""
     try:
         context.check_cancelled()
