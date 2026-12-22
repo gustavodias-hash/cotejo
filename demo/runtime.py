@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from config.paths import APPLICATION_DIRECTORY
-from config.settings import DemoSettings
+from config.settings import ApplicationSettings, DemoSettings
 from core.changes import SavedOffer
 from core.models import Item
 from demo.dataset import PREVIOUS_REVISION, catalog
@@ -16,7 +16,11 @@ from services.history_service import COMPLETED, HistoryService, SavedRun
 INTERACTIVE_LATENCY_SECONDS = 0.03
 
 
-def start_demo(settings, output_directory=None, latency=INTERACTIVE_LATENCY_SECONDS):
+def start_demo(
+    settings: ApplicationSettings,
+    output_directory: str | Path | None = None,
+    latency: float = INTERACTIVE_LATENCY_SECONDS,
+) -> DemoPortals:
     """Start the portals and point ``settings`` to them, ignoring any .env values."""
     output_directory = Path(output_directory or APPLICATION_DIRECTORY / "output")
     output_directory.mkdir(parents=True, exist_ok=True)

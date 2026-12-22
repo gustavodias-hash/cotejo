@@ -27,11 +27,13 @@ SOLD_OUT_INDEX = 40
 
 def replenishment_rows(language):
     """Cover text, numeric, missing and invalid EANs plus an unknown item."""
-    rows = []
+    rows: list[list[object]] = []
+    eans: list[str] = []
     for position in range(24):
         # A step of seven visits all the categories.
         index = SOLD_OUT_INDEX if position == 23 else position * 7 % len(PRODUCTS)
         product = PRODUCTS[index]
+        eans.append(product.ean)
         rows.append(
             [
                 product.ean,
@@ -42,11 +44,11 @@ def replenishment_rows(language):
                 1 + position * 3 % 8,
             ]
         )
-    rows[0][0] = int(rows[0][0])
-    rows[1][0] = f"{rows[1][0][0]} {rows[1][0][1:7]} {rows[1][0][7:]}"
+    rows[0][0] = int(eans[0])
+    rows[1][0] = f"{eans[1][0]} {eans[1][1:7]} {eans[1][7:]}"
     rows[2][0] = ""
     rows[3][:2] = ["", ""]
-    rows[4][:2] = [rows[4][0][:-1] + str((int(rows[4][0][-1]) + 1) % 10), ""]
+    rows[4][:2] = [eans[4][:-1] + str((int(eans[4][-1]) + 1) % 10), ""]
     rows[5][5] = 0.5
     rows.append(["", "", text.texts[language]["product.unknown"], 10, 5, 1])
     return rows
@@ -89,7 +91,8 @@ def _write(path, columns, rows, texts):
     titles = [texts[f"column.{column}"] for column in columns]
     frame = pd.DataFrame([title, titles, *rows], dtype=object)
     if path.suffix == ".ods":
-        frame.to_excel(path, index=False, header=False, engine="odf")
+        # The stub of pandas lists only the engines that write XLSX.
+        frame.to_excel(path, index=False, header=False, engine="odf")  # type: ignore[arg-type]  # not in the stub
     else:
         frame.to_excel(path, index=False, header=False, engine="openpyxl")
 

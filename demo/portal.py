@@ -8,6 +8,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from config.settings import Account
 from demo.dataset import CURRENT_REVISION
 from demo.site import Request, Response
 from demo.site_a import FerrajubaSite
@@ -48,8 +49,8 @@ class _PortalServer(ThreadingHTTPServer):
         super().__init__((HOST, 0), _PortalHandler)
         self.site = site
         self.latency = latency
-        self.received = []
-        self.failures = deque()
+        self.received: list[ReceivedRequest] = []
+        self.failures: deque[PlannedFailure] = deque()
         self.lock = threading.Lock()
 
     def register(self, method, path):
@@ -67,6 +68,7 @@ class _PortalServer(ThreadingHTTPServer):
 
 
 class _PortalHandler(BaseHTTPRequestHandler):
+    server: _PortalServer
     timeout = 10
 
     def log_message(self, format, *args):  # noqa: A002 - inherited signature
@@ -185,7 +187,7 @@ class DemoPortal:
 class DemoPortals:
     """Every simulated supplier, by profile name."""
 
-    def __init__(self, latency=0.0, revision=CURRENT_REVISION):
+    def __init__(self, latency: float = 0.0, revision: int = CURRENT_REVISION) -> None:
         self._portals = {
             site.name: DemoPortal(site(revision), latency) for site in SITES
         }
@@ -194,14 +196,14 @@ class DemoPortals:
         return self._portals[name]
 
     @property
-    def accounts(self):
+    def accounts(self) -> dict[str, Account]:
         return {name: portal.account for name, portal in self._portals.items()}
 
-    def start(self):
+    def start(self) -> DemoPortals:
         for portal in self._portals.values():
             portal.start()
         return self
 
-    def stop(self):
+    def stop(self) -> None:
         for portal in self._portals.values():
             portal.stop()

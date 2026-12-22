@@ -9,7 +9,13 @@ from urllib.parse import urlencode
 
 from config.settings import Account
 from core.i18n import Language, current_language
-from demo.dataset import CATEGORIES, CURRENT_REVISION, catalog, search_entries
+from demo.dataset import (
+    CATEGORIES,
+    CURRENT_REVISION,
+    CatalogEntry,
+    catalog,
+    search_entries,
+)
 from demo.i18n import text
 from demo.pdf import build_datasheet, build_quote
 
@@ -59,7 +65,7 @@ class Response:
 class CatalogView:
     """One page of a list, with links that keep the search."""
 
-    entries: list
+    entries: list[CatalogEntry]
     # Of the names, which is the one of the search.
     language: Language
     term: str

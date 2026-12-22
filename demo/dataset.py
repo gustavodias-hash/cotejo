@@ -85,8 +85,8 @@ def synthetic_ean(index):
     return base + ean_check_digit(base)
 
 
-def _build_products():
-    products = []
+def _build_products() -> tuple[Product, ...]:
+    products: list[Product] = []
     for category, prefix, prices in _CATALOG:
         for position, price in enumerate(prices.split(), 1):
             index = len(products)
@@ -168,7 +168,7 @@ def search_entries(entries, term):
 
     words = wanted.split()
     languages = sorted(Language, key=lambda language: language != active)
-    found = {language: [] for language in languages}
+    found: dict[Language, list[CatalogEntry]] = {name: [] for name in languages}
     for language in languages:
         for entry in entries:
             name = comparable(entry.product.name(language))
