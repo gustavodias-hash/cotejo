@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from config import vault
 from config.address import is_safe_address
+from config.language import choose_language
 from config.paths import APPLICATION_DIRECTORY
 from config.preferences import PortalLimits, Preferences
 from config.profile import (
@@ -20,10 +21,9 @@ from config.profile import (
     list_profiles,
     load_profile,
 )
+from core.i18n import text, use_language
 
 load_dotenv(APPLICATION_DIRECTORY / ".env")
-
-RESULT_FILE_NAME = "resultado-consulta.xlsx"
 
 
 @dataclass(frozen=True)
@@ -123,11 +123,15 @@ class ApplicationSettings:
     @property
     def notice(self):
         """Mark every file created from the simulated portals."""
-        return "DADOS FICTÍCIOS" if self.demo is not None else ""
+        return text("app.notice") if self.demo is not None else ""
 
     @property
     def result_file_path(self):
-        return str(self.output_directory / RESULT_FILE_NAME)
+        return str(self.output_directory / text("file.results"))
+
+    def apply_language(self, argument=None):
+        """Follow the argument of this run, the saved choice or the system."""
+        use_language(choose_language(argument, self.preferences.language))
 
     def available_profiles(self):
         return list_profiles(self.profiles_directory, demo=self.demo is not None)
@@ -183,17 +187,18 @@ class ApplicationSettings:
             connection = self.connection(name)
             variable = account_variable(name, "URL")
             if not connection.account.base_url:
-                raise ProfileError(f"Falta o endereço do perfil {name} ({variable}).")
+                raise ProfileError(
+                    text("account.no_address", name=name, variable=variable)
+                )
             if not is_safe_address(connection.account.base_url):
                 raise ProfileError(
-                    f"O endereço do perfil {name} precisa começar com https:// "
-                    f"({variable}). O http só vale para 127.0.0.1 e localhost."
+                    text("account.needs_https", name=name, variable=variable)
                 )
             if not connection.ready:
-                raise ProfileError(f"Faltam o usuário e a senha do perfil {name}.")
+                raise ProfileError(text("account.no_login", name=name))
             connections.append(connection)
         if not connections:
-            raise ProfileError("Nenhum perfil de fornecedor foi escolhido.")
+            raise ProfileError(text("account.no_supplier"))
         return connections
 
     def _account(self, profile_name):

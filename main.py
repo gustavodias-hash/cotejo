@@ -3,6 +3,8 @@
 import argparse
 import sys
 
+from core.i18n import Language
+
 
 def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(
@@ -18,6 +20,11 @@ def parse_arguments(argv=None):
         "--smoke-test",
         action="store_true",
         help="open the program off screen, check it, close it and return 0 or 1",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=[str(name) for name in Language],
+        help="language of this run; without it, the saved choice or the system",
     )
     return parser.parse_args(argv)
 
@@ -38,6 +45,8 @@ def main(argv=None):
             from demo.runtime import start_demo
 
             portals = start_demo(settings)
+        # After the demo, which has its own saved choices.
+        settings.apply_language(arguments.lang)
 
         from ui.application import Application
 

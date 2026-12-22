@@ -5,17 +5,22 @@ from enum import StrEnum
 from functools import cached_property
 
 from core.comparison import Comparison, compare_offers
+from core.i18n import text
 from core.models import Item, Offer, OfferStatus
 from core.replenishment import Replenishment, suggest_replenishment
 
 
 class Situation(StrEnum):
-    REORDER = "Repor"
-    ENOUGH = "Estoque suficiente"
-    AVAILABLE = "Disponível"
-    OUT_OF_STOCK = "Sem estoque nos fornecedores"
-    NOT_FOUND = "Não encontrado"
-    FAILED = "Falha na consulta"
+    REORDER = "reorder"
+    ENOUGH = "enough"
+    AVAILABLE = "available"
+    OUT_OF_STOCK = "out_of_stock"
+    NOT_FOUND = "not_found"
+    FAILED = "failed"
+
+    @property
+    def label(self) -> str:
+        return text(f"situation.{self}")
 
 
 @dataclass(frozen=True)

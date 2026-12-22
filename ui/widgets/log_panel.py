@@ -18,7 +18,7 @@ LEVEL_COLORS = {
     LogLevel.WARNING: "warning",
     LogLevel.ERROR: "danger",
 }
-LEVEL_WIDTH = max(len(level) for level in LogLevel)
+LEVEL_WIDTH = 7
 FILTERS = (
     ("Todos os níveis", tuple(LogLevel)),
     ("Avisos e erros", (LogLevel.WARNING, LogLevel.ERROR)),
@@ -131,7 +131,7 @@ class LogPanel(QWidget):
             if not first:
                 cursor.insertBlock()
             first = False
-            level = f"{entry.level.value:<{LEVEL_WIDTH}}  "
+            level = f"{entry.label:<{LEVEL_WIDTH}}  "
             cursor.insertText(f"{entry.time:%H:%M:%S}  ", styles["text_secondary"])
             cursor.insertText(level, styles[LEVEL_COLORS[entry.level]])
             cursor.insertText(entry.message, styles["text_primary"])

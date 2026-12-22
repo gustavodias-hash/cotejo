@@ -6,18 +6,19 @@ import sys
 import keyring
 import keyring.errors
 
+from core.i18n import text
+
 SERVICE = "Cotejo"
-VAULT_NAME = (
-    "Gerenciador de Credenciais do Windows"
-    if sys.platform == "win32"
-    else "cofre de senhas do sistema"
-)
 
 logger = logging.getLogger(__name__)
 
 
 class VaultError(Exception):
     """The vault refused the change; the message never has the password."""
+
+
+def vault_name():
+    return text("vault.windows" if sys.platform == "win32" else "vault.system")
 
 
 def is_available():

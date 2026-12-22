@@ -11,14 +11,14 @@ import zipfile
 from pathlib import Path
 from xml.parsers import expat
 
+from core.i18n import text
+
 MAXIMUM_FILE_MEGABYTES = 20
 MAXIMUM_UNPACKED_MEGABYTES = 200
 MAXIMUM_ENTRIES = 5_000
 MAXIMUM_ROWS = 100_000
 # The reader makes every row as wide as the widest one.
 MAXIMUM_CELLS = 20_000_000
-
-TOO_MANY_ROWS = f"A planilha passa do limite de {MAXIMUM_ROWS // 1000} mil linhas."
 
 MEGABYTE = 1024 * 1024
 PART_BYTES = 256 * 1024
@@ -37,12 +37,16 @@ class _EnoughError(Exception):
     """The first sheet has ended, so the rest of the XML does not matter."""
 
 
+def too_many_rows():
+    return text("sheet.too_many_rows", thousands=MAXIMUM_ROWS // 1000)
+
+
 def check_spreadsheet(path):
     """Refuse a spreadsheet that is too big; the content is not validated here."""
     path = Path(path)
     if path.stat().st_size > MAXIMUM_FILE_MEGABYTES * MEGABYTE:
         raise SpreadsheetLimitError(
-            f"A planilha passa do limite de {MAXIMUM_FILE_MEGABYTES} MB."
+            text("sheet.too_large", limit=MAXIMUM_FILE_MEGABYTES)
         )
     # The XLS format itself stops at 65,536 rows and 256 columns.
     if path.suffix.lower() == ".xls":
@@ -53,11 +57,10 @@ def check_spreadsheet(path):
         # The archive never returns more than the size that it declares.
         unpacked = sum(entry.file_size for entry in entries)
         if len(entries) > MAXIMUM_ENTRIES:
-            raise SpreadsheetLimitError("A planilha tem arquivos internos demais.")
+            raise SpreadsheetLimitError(text("sheet.too_many_parts"))
         if unpacked > MAXIMUM_UNPACKED_MEGABYTES * MEGABYTE:
             raise SpreadsheetLimitError(
-                "Descompactada, a planilha passa do limite de "
-                f"{MAXIMUM_UNPACKED_MEGABYTES} MB."
+                text("sheet.unpacked_too_large", limit=MAXIMUM_UNPACKED_MEGABYTES)
             )
         if path.suffix.lower() == ".ods":
             _scan(archive, "content.xml", _OdsCounter())
@@ -78,9 +81,9 @@ class _Counter:
     def add(self, row, column):
         self.widest = max(self.widest, column)
         if row > MAXIMUM_ROWS:
-            raise SpreadsheetLimitError(TOO_MANY_ROWS)
+            raise SpreadsheetLimitError(too_many_rows())
         if row * self.widest > MAXIMUM_CELLS:
-            raise SpreadsheetLimitError("A planilha tem colunas demais para ler.")
+            raise SpreadsheetLimitError(text("sheet.too_many_columns"))
 
     def start(self, name, attributes):
         raise NotImplementedError

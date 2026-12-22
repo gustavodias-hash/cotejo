@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 
 from core.batch_engine import BatchEngine
+from core.i18n import text
 from operations.context import OperationCancelledError, Outcome
 from portals.documents.processor import DocumentsProcessor
 from services.documents_portal_service import DocumentsPortalService
@@ -18,8 +19,6 @@ from services.printing_service import (
 )
 
 logger = logging.getLogger(__name__)
-
-INTERNAL_ERROR = "Os documentos pararam por uma falha interna."
 
 
 @dataclass(frozen=True)
@@ -48,7 +47,7 @@ def run_batch(context, input_file, connection, kind, delivery):
         for warning in sheet.warnings:
             context.log.warning(warning)
         if not sheet.items:
-            return Outcome("error", error="A planilha não tem itens para baixar.")
+            return Outcome("error", error=text("documents.no_items"))
 
         service = DocumentsPortalService(connection, context.log, context.cancel_event)
         processor = DocumentsProcessor(service, kind, delivery, context.log)
@@ -72,4 +71,4 @@ def run_batch(context, input_file, connection, kind, delivery):
         return Outcome("error", error=str(exc))
     except Exception:
         logger.debug("Documents batch failed", exc_info=True)
-        return Outcome("error", error=INTERNAL_ERROR)
+        return Outcome("error", error=text("documents.failed"))

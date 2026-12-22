@@ -8,6 +8,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 
 from config.address import is_safe_address
+from core.i18n import text
 from services.http_policy import (
     TEMPORARY_STATUSES,
     may_repeat_error,
@@ -263,17 +264,14 @@ class PortalHttpClient:
                     raise error_type() from exc
                 if attempt == attempts:
                     raise error_type("temporary") from exc
-                reason = (
-                    "tempo esgotado"
-                    if isinstance(exc, requests.Timeout)
-                    else "falha de conexão"
-                )
+                timeout = isinstance(exc, requests.Timeout)
+                reason = text("portal.timeout" if timeout else "portal.connection")
             else:
                 self._check_cancellation()
                 status = response.status_code
                 if not may_repeat_status(status, repeatable) or attempt == attempts:
                     return response
-                reason = f"resposta {status}"
+                reason = text("portal.response", status=status)
                 retry_after = response.headers.get("Retry-After")
 
             delay = retry_delay(attempt, self._limits.backoff_seconds, retry_after)

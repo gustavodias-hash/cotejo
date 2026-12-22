@@ -1,5 +1,6 @@
 """Supplier portal: stock by warehouse, price, lead time and contact."""
 
+from core.i18n import text
 from core.models import Item, Offer, OfferStatus, Warehouse
 from services.number_parser import parse_decimal, parse_integer
 from services.portal_service import PortalService
@@ -17,7 +18,13 @@ class SupplierPortalService(PortalService):
         price = parse_decimal(document.value(details.price), separator)
         if price is None or price <= 0:
             price = None
-            self.log.warning(f"{self.label}: preço ilegível em {match.description}.")
+            self.log.warning(
+                text(
+                    "portal.unreadable_price",
+                    supplier=self.label,
+                    description=match.description,
+                )
+            )
         return Offer(
             supplier=self.profile.name,
             supplier_label=self.label,

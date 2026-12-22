@@ -1,4 +1,4 @@
-"""Choices made in the settings screen, also read by the headless mode.
+"""Choices made in the interface, also read by the headless mode.
 
 They live in a JSON file next to the run history. Passwords never go to it.
 """
@@ -7,7 +7,9 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from config.language import saved_language
 from config.profile import MAXIMUM_ATTEMPTS, MAXIMUM_REQUESTS_PER_SECOND
+from core.i18n import Language
 
 FILE_NAME = "preferences.json"
 
@@ -30,6 +32,8 @@ class Preferences:
     profiles: list[str] | None = None
     printer: str = ""
     limits: dict[str, PortalLimits] = field(default_factory=dict)
+    # None follows the system.
+    language: Language | None = None
 
     @classmethod
     def load(cls, directory):
@@ -66,6 +70,7 @@ class Preferences:
             }
             if isinstance(limits, dict)
             else {},
+            language=saved_language(data.get("language")),
         )
 
     def save(self, directory):
@@ -73,6 +78,7 @@ class Preferences:
             "profiles": self.profiles,
             "printer": self.printer,
             "limits": {name: vars(limits) for name, limits in self.limits.items()},
+            "language": self.language,
         }
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)

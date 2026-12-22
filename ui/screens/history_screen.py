@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from core.app_state import app_state
 from core.changes import ChangeKind, Highlight
-from portals.supplier.processor import format_price
+from core.i18n import format_price
 from services.history_service import CANCELLED, COMPLETED, FAILED, HistoryService
 from ui.desktop import open_file
 from ui.theme import SPACE, label, set_message
@@ -70,7 +70,7 @@ def change_row(change):
     return (
         change.item,
         change.supplier_label,
-        Cell(change.highlight.value, HIGHLIGHT_TONES[change.highlight]),
+        Cell(change.highlight.label, HIGHLIGHT_TONES[change.highlight]),
         before,
         after,
     )

@@ -20,7 +20,7 @@ class ActivityLogTests(unittest.TestCase):
         log.warning("b")
         log.error("c")
         self.assertEqual(
-            [(entry.level.value, entry.message) for entry in log.entries],
+            [(entry.label, entry.message) for entry in log.entries],
             [("info", "a"), ("aviso", "b"), ("erro", "c")],
         )
 

@@ -3,7 +3,7 @@
 import tempfile
 from pathlib import Path
 
-from config.profile import DocumentKind
+from core.i18n import text
 from core.models import Item
 from services.portal_service import PortalServiceError
 from services.printing_service import (
@@ -13,10 +13,6 @@ from services.printing_service import (
     print_pdf,
 )
 
-KIND_LABELS = {
-    DocumentKind.QUOTE: "Cotação",
-    DocumentKind.DATASHEET: "Ficha técnica",
-}
 MAX_CONSECUTIVE_FAILURES = 3
 
 
@@ -32,7 +28,7 @@ class PrinterDelivery:
             if not extract_first_page(content, page):
                 return None
             print_pdf(str(page), self.printer)
-        return "1ª página impressa"
+        return text("documents.printed")
 
 
 class FolderDelivery:
@@ -47,10 +43,10 @@ class FolderDelivery:
         path = self.directory / name
         if not self.first_page_only:
             path.write_bytes(content)
-            return f"PDF salvo ({name})"
+            return text("documents.pdf_saved", name=name)
         if not extract_first_page(content, path):
             return None
-        return f"1ª página salva ({name})"
+        return text("documents.page_saved", name=name)
 
 
 class DocumentsProcessor:
@@ -65,12 +61,12 @@ class DocumentsProcessor:
         self._failures = 0
 
     def start(self):
-        self.log.info(f"{self.service.label}: acesso confirmado.")
+        self.log.info(text("portal.access_confirmed", supplier=self.service.label))
 
     def process(self, item: Item):
         if item.key in self._seen:
             self.repeated += 1
-            self.log.info(f"{item.title}: item repetido; documento já entregue.")
+            self.log.info(text("documents.repeated", title=item.title))
             return
 
         try:
@@ -83,21 +79,20 @@ class DocumentsProcessor:
             return
         self._failures = 0
 
-        kind_label = KIND_LABELS[self.kind]
         if content is None:
-            self.log.warning(f"{item.title}: {kind_label.lower()} não encontrada.")
+            self.log.warning(text(f"documents.{self.kind}_missing", title=item.title))
             return
 
         code = item.sku or item.ean or item.description
-        name = pdf_file_name(f"{kind_label} {code}")
+        name = pdf_file_name(f"{text(f'documents.{self.kind}')} {code}")
         try:
             outcome = self.delivery.deliver(content, name)
         except PrintingError as exc:
             self.log.error(f"{item.title}: {exc}")
             return
         if outcome is None:
-            self.log.error(f"{item.title}: o PDF recebido não pôde ser lido.")
+            self.log.error(text("documents.unreadable", title=item.title))
             return
         self._seen.add(item.key)
         self.delivered += 1
-        self.log.info(f"{item.title}: {outcome}.")
+        self.log.info(text("documents.item_done", title=item.title, outcome=outcome))

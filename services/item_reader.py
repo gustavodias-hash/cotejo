@@ -9,40 +9,44 @@ from pathlib import Path
 import pandas as pd
 
 from core.gtin import normalize_ean
+from core.i18n import Language, text
 from core.models import Item
 from core.text import comparable
 from services.number_parser import parse_decimal
 from services.spreadsheet_guard import (
     MAXIMUM_ROWS,
-    TOO_MANY_ROWS,
     SpreadsheetLimitError,
     check_spreadsheet,
+    too_many_rows,
 )
 
 ENGINES = {".xlsx": "openpyxl", ".xls": "xlrd", ".ods": "odf"}
 HEADER_SEARCH_ROWS = 20
 
-EAN = "EAN"
-SKU = "SKU"
-DESCRIPTION = "DESCRIÇÃO"
-CURRENT_STOCK = "ESTOQUE ATUAL"
-MINIMUM_STOCK = "ESTOQUE MÍNIMO"
-DAILY_USAGE = "CONSUMO DIÁRIO"
-
-_IDENTITY = (EAN, SKU, DESCRIPTION)
-_QUANTITIES = {
-    CURRENT_STOCK: "current_stock",
-    MINIMUM_STOCK: "minimum_stock",
-    DAILY_USAGE: "daily_usage",
+_IDENTITY = ("ean", "sku", "description")
+_QUANTITIES = ("current_stock", "minimum_stock", "daily_usage")
+# Besides the names of the catalogs. Every language is always accepted, and the
+# first name found is the one used.
+_OTHER_NAMES = {
+    Language.PORTUGUESE: {
+        "ean": ("ean-13", "ean13", "gtin", "gtin-13", "codigo de barras"),
+        "sku": ("codigo", "referencia"),
+        "description": ("produto",),
+        "current_stock": ("estoque",),
+        "minimum_stock": ("minimo",),
+        "daily_usage": ("consumo por dia",),
+    },
+    Language.ENGLISH: {
+        "ean": ("barcode",),
+        "sku": ("code", "reference"),
+        "description": ("product", "item"),
+        "current_stock": ("stock",),
+        "minimum_stock": ("minimum", "min stock"),
+        "daily_usage": ("usage per day",),
+    },
 }
-_ALIASES = {
-    EAN: ("ean", "ean-13", "ean13", "gtin", "gtin-13", "codigo de barras"),
-    SKU: ("sku", "codigo", "referencia"),
-    DESCRIPTION: ("descricao", "produto", "item"),
-    CURRENT_STOCK: ("estoque atual", "estoque"),
-    MINIMUM_STOCK: ("estoque minimo", "minimo"),
-    DAILY_USAGE: ("consumo diario", "consumo por dia"),
-}
+# Of the numbers written as text in a column with a name in that language.
+_DECIMAL_SEPARATORS = {Language.PORTUGUESE: ",", Language.ENGLISH: "."}
 
 
 class ItemSheetError(Exception):
@@ -57,7 +61,7 @@ class ItemSheet:
 
 def read_items(path) -> ItemSheet:
     frame = _read_frame(path)
-    header, columns = _find_header(frame)
+    header, columns, separators = _find_header(frame)
     items = []
     warnings = []
     # One pandas object per row would be slow in a long list.
@@ -66,7 +70,7 @@ def read_items(path) -> ItemSheet:
         cells = dict(zip(columns, row))
         if all(_is_blank(value) for value in cells.values()):
             continue
-        item = _read_item(index + 1, cells, warnings)
+        item = _read_item(index + 1, cells, separators, warnings)
         if item is not None:
             items.append(item)
     return ItemSheet(tuple(items), tuple(warnings))
@@ -75,7 +79,7 @@ def read_items(path) -> ItemSheet:
 def _read_frame(path):
     engine = ENGINES.get(Path(path).suffix.lower())
     if engine is None:
-        raise ItemSheetError("Use uma planilha XLSX, XLS ou ODS.")
+        raise ItemSheetError(text("sheet.wrong_type"))
     try:
         check_spreadsheet(path)
         # Objects keep numeric cells apart from text, which the EAN rules need.
@@ -85,49 +89,64 @@ def _read_frame(path):
     except SpreadsheetLimitError as exc:
         raise ItemSheetError(str(exc)) from exc
     except FileNotFoundError as exc:
-        raise ItemSheetError("A planilha de itens não foi encontrada.") from exc
+        raise ItemSheetError(text("sheet.missing")) from exc
     except Exception as exc:
-        raise ItemSheetError("A planilha de itens não pôde ser lida.") from exc
+        raise ItemSheetError(text("sheet.unreadable")) from exc
     if len(frame) > MAXIMUM_ROWS:
-        raise ItemSheetError(TOO_MANY_ROWS)
+        raise ItemSheetError(too_many_rows())
     return frame
 
 
+def _accepted_names(column):
+    """List each name with its language; the ones of the catalogs come first."""
+    names = [
+        (comparable(texts[f"column.{column}"]), language)
+        for language, texts in text.texts.items()
+    ]
+    for language, others in _OTHER_NAMES.items():
+        names += [(name, language) for name in others[column]]
+    return names
+
+
 def _find_header(frame):
+    """Return the row of the names, the place of each one and its separator."""
+    accepted = {
+        column: _accepted_names(column) for column in (*_IDENTITY, *_QUANTITIES)
+    }
     for index in range(min(HEADER_SEARCH_ROWS, len(frame))):
         titles = [comparable(value) for value in frame.iloc[index]]
-        columns = {}
-        for name, aliases in _ALIASES.items():
-            for alias in aliases:
-                if alias in titles:
-                    columns[name] = titles.index(alias)
+        columns, separators = {}, {}
+        for column, names in accepted.items():
+            for name, language in names:
+                if name in titles:
+                    columns[column] = titles.index(name)
+                    separators[column] = _DECIMAL_SEPARATORS[language]
                     break
-        if any(name in columns for name in _IDENTITY):
-            return index, columns
-    raise ItemSheetError("A planilha precisa de uma coluna EAN, SKU ou DESCRIÇÃO.")
+        if any(column in columns for column in _IDENTITY):
+            return index, columns, separators
+    raise ItemSheetError(text("sheet.no_column"))
 
 
-def _read_item(line, cells, warnings):
-    ean_cell = cells.get(EAN)
+def _read_item(line, cells, separators, warnings):
+    ean_cell = cells.get("ean")
     ean = normalize_ean(ean_cell)
-    sku = _read_text(cells.get(SKU))
-    description = _read_text(cells.get(DESCRIPTION))
+    sku = _read_text(cells.get("sku"))
+    description = _read_text(cells.get("description"))
     rejected = not ean and not _is_blank(ean_cell)
 
     if not (ean or sku or description):
-        warnings.append(f"Linha {line}: sem EAN válido, SKU ou descrição.")
+        warnings.append(text("sheet.no_identity", row=line))
         return None
     if rejected:
-        warnings.append(
-            f"Linha {line}: EAN inválido; a busca usará o SKU ou a descrição."
-        )
+        warnings.append(text("sheet.invalid_ean", row=line))
 
     quantities = {}
-    for name, attribute in _QUANTITIES.items():
-        value = cells.get(name)
-        quantities[attribute] = _read_quantity(value)
-        if quantities[attribute] is None and not _is_blank(value):
-            warnings.append(f"Linha {line}: valor ignorado em {name}.")
+    for column in _QUANTITIES:
+        value = cells.get(column)
+        quantities[column] = _read_quantity(value, separators.get(column))
+        if quantities[column] is None and not _is_blank(value):
+            name = text(f"column.{column}")
+            warnings.append(text("sheet.ignored_value", row=line, column=name))
     return Item(line, ean, sku, description, ean_rejected=rejected, **quantities)
 
 
@@ -143,14 +162,14 @@ def _read_text(value):
     return str(value).strip()
 
 
-def _read_quantity(value):
+def _read_quantity(value, decimal_separator):
     if _is_blank(value) or isinstance(value, bool):
         return None
     if isinstance(value, Real):
         number = Decimal(str(value))
     else:
-        text = str(value).strip()
-        if not re.fullmatch(r"[0-9.,]+", text):
+        written = str(value).strip()
+        if not re.fullmatch(r"[0-9.,]+", written):
             return None
-        number = parse_decimal(text, ",")
+        number = parse_decimal(written, decimal_separator)
     return number if number is not None and number >= 0 else None

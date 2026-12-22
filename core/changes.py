@@ -5,22 +5,33 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from core.i18n import text
 from core.models import Offer
 from core.results import ItemResult
 
 
 class ChangeKind(StrEnum):
+    """The values are in the saved runs since version 1.0.0, so they never change."""
+
     PRICE = "Preço"
     STOCK = "Estoque"
 
+    @property
+    def label(self) -> str:
+        return text("change.price" if self == ChangeKind.PRICE else "change.stock")
+
 
 class Highlight(StrEnum):
-    PRICE_UP = "Preço subiu"
-    PRICE_DOWN = "Preço caiu"
-    STOCK_UP = "Estoque subiu"
-    STOCK_DOWN = "Estoque caiu"
-    SOLD_OUT = "Ficou sem estoque"
-    RESTOCKED = "Voltou ao estoque"
+    PRICE_UP = "price_up"
+    PRICE_DOWN = "price_down"
+    STOCK_UP = "stock_up"
+    STOCK_DOWN = "stock_down"
+    SOLD_OUT = "sold_out"
+    RESTOCKED = "restocked"
+
+    @property
+    def label(self) -> str:
+        return text(f"change.{self}")
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from core.gtin import normalize_ean
+from core.i18n import text
 from core.text import comparable
 
 
@@ -57,9 +58,13 @@ class OfferStatus(StrEnum):
 
 
 class MatchedBy(StrEnum):
-    EAN = "EAN"
-    SKU = "SKU"
-    DESCRIPTION = "Descrição"
+    EAN = "ean"
+    SKU = "sku"
+    DESCRIPTION = "description"
+
+    @property
+    def label(self) -> str:
+        return text(f"matched_by.{self}")
 
 
 @dataclass(frozen=True)

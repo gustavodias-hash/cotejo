@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor, wait
 
+from core.i18n import text
 from core.models import Item, Offer, OfferStatus
 from services.portal_service import PortalServiceError
 from services.supplier_portal_service import SupplierPortalService
@@ -76,7 +77,7 @@ class SupplierPool:
             return
         self._failures[service] = 0
         self._active.add(service)
-        self.log.info(f"{service.label}: acesso confirmado.")
+        self.log.info(text("portal.access_confirmed", supplier=service.label))
 
     def _find_offer(self, service, item):
         if service not in self._active:
@@ -88,13 +89,11 @@ class SupplierPool:
             self._failures[service] += 1
             if exc.fatal or self._failures[service] >= MAX_CONSECUTIVE_FAILURES:
                 self._active.discard(service)
-                self.log.error(f"{service.label}: fornecedor fora do restante do lote.")
+                self.log.error(text("portal.left_out", supplier=service.label))
             return service.empty_offer(OfferStatus.ERROR)
         self._failures[service] = 0
         return offer
 
     def _require_active(self):
         if not self._active:
-            raise SuppliersUnavailableError(
-                "Nenhum fornecedor escolhido está respondendo."
-            )
+            raise SuppliersUnavailableError(text("portal.none_responding"))

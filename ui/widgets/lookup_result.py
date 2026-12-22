@@ -5,9 +5,9 @@ from html import escape
 
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
+from core.i18n import format_price
 from core.results import Situation
-from portals.supplier.processor import format_price
-from services.workbook_service import STATUS_TEXTS, best_label
+from services.workbook_service import best_label, status_text
 from ui.desktop import open_file
 from ui.theme import MONO_FAMILIES, SPACE, label, set_message
 from ui.widgets.controls import action_button
@@ -62,7 +62,7 @@ def with_mono_numbers(text):
 
 def offer_row(result, offer):
     if not offer.found:
-        text = Cell(STATUS_TEXTS[offer.status], "danger")
+        text = Cell(status_text(offer), "danger")
         return (offer.supplier_label, "-", "-", text, "-", "-", "-")
     stock = "-" if offer.stock is None else str(offer.stock)
     return (
@@ -85,7 +85,7 @@ def item_row(result):
     return (
         result.item.title,
         result.item.ean or (found.ean if found else "") or "-",
-        SITUATION_CELLS.get(result.situation, result.situation.value),
+        SITUATION_CELLS.get(result.situation, result.situation.label),
         str(suggestion.suggested_quantity) if needed else "-",
         format_price(best_price.price) if best_price else "-",
         best_price.supplier_label if best_price else "-",
@@ -164,7 +164,7 @@ class LookupResult(QWidget):
         self.title.setText(found.description or result.item.title)
         self._summarize(
             f"EAN {found.ean or '-'}  ·  SKU {found.sku or '-'}  ·  "
-            f"encontrado por {found.matched_by.value}"
+            f"encontrado por {found.matched_by.label}"
         )
         self.offers_table.set_rows(offer_row(result, o) for o in result.offers)
 

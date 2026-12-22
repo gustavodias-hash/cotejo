@@ -43,6 +43,7 @@ class HeadlessTests(NetworkGuardMixin, unittest.TestCase):
 
     def run_cli(self, *extra, sample=SAMPLE, demo=True):
         arguments = ["batch", "--input", str(sample), "--output", str(self.output)]
+        arguments += ["--lang", "pt-BR"]
         self.stdout, self.stderr = io.StringIO(), io.StringIO()
         with (
             contextlib.redirect_stdout(self.stdout),

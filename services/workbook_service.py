@@ -1,4 +1,4 @@
-"""Result workbook: Resumo, Itens, Comparação and Mudanças."""
+"""Result workbook: summary, items, comparison and changes."""
 
 from collections import Counter
 from dataclasses import dataclass
@@ -13,13 +13,9 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from core.changes import Change, ChangeKind, Highlight
+from core.i18n import format_moment, text
 from core.models import OfferStatus
 from core.results import ItemResult, Situation
-
-SUMMARY_SHEET = "Resumo"
-ITEMS_SHEET = "Itens"
-COMPARISON_SHEET = "Comparação"
-CHANGES_SHEET = "Mudanças"
 
 MONEY = '"R$" #,##0.00'
 PERCENTAGE = "+0.0%;-0.0%"
@@ -31,53 +27,51 @@ _RED = {"font": Font(color="8E1B26"), "fill": PatternFill(bgColor="F9D7DA")}
 _AMBER = {"font": Font(color="6B4300"), "fill": PatternFill(bgColor="FCE8B8")}
 _GREEN = {"font": Font(color="0F5B36"), "fill": PatternFill(bgColor="CDEEDC")}
 
+# Keys of the titles, which are written in the language in use.
 ITEM_COLUMNS = (
-    "LINHA",
-    "EAN",
-    "SKU",
-    "DESCRIÇÃO",
-    "SITUAÇÃO",
-    "ESTOQUE ATUAL",
-    "ESTOQUE MÍNIMO",
-    "CONSUMO DIÁRIO",
-    "PONTO DE PEDIDO",
-    "QUANTIDADE SUGERIDA",
-    "ESTOQUE NOS FORNECEDORES",
-    "MELHOR PREÇO",
-    "FORNECEDOR DO MELHOR PREÇO",
-    "MELHOR PRAZO (DIAS)",
-    "FORNECEDOR DO MELHOR PRAZO",
+    "column.row",
+    "column.ean",
+    "column.sku",
+    "column.description",
+    "column.status",
+    "column.current_stock",
+    "column.minimum_stock",
+    "column.daily_usage",
+    "column.reorder_point",
+    "column.suggested_quantity",
+    "column.supplier_stock",
+    "column.best_price",
+    "column.best_price_supplier",
+    "column.best_lead_time",
+    "column.best_lead_time_supplier",
 )
 COMPARISON_COLUMNS = (
-    "LINHA",
-    "EAN",
-    "SKU",
-    "DESCRIÇÃO",
-    "FORNECEDOR",
-    "ENCONTRADO POR",
-    "ESTOQUE TOTAL",
-    "ESTOQUE POR DEPÓSITO",
-    "PREÇO",
-    "PRAZO (DIAS)",
-    "CONTATO",
-    "MELHOR OFERTA",
+    "column.row",
+    "column.ean",
+    "column.sku",
+    "column.description",
+    "column.supplier",
+    "column.matched_by",
+    "column.total_stock",
+    "column.stock_by_warehouse",
+    "column.price",
+    "column.lead_time",
+    "column.contact",
+    "column.best_offer",
 )
 CHANGE_COLUMNS = (
-    "ITEM",
-    "FORNECEDOR",
-    "TIPO",
-    "ANTES",
-    "AGORA",
-    "DIFERENÇA",
-    "VARIAÇÃO",
-    "DESTAQUE",
+    "column.item",
+    "column.supplier",
+    "column.type",
+    "column.before",
+    "column.now",
+    "column.difference",
+    "column.ratio",
+    "column.highlight",
 )
-BEST_PRICE = "Preço"
-BEST_LEAD_TIME = "Prazo"
-BEST_BOTH = "Preço e prazo"
-STATUS_TEXTS = {
-    OfferStatus.NOT_FOUND: "Não encontrado",
-    OfferStatus.ERROR: "Falha na consulta",
+_STATUS_KEYS = {
+    OfferStatus.NOT_FOUND: "situation.not_found",
+    OfferStatus.ERROR: "situation.failed",
 }
 
 
@@ -109,9 +103,11 @@ def write_workbook(report: RunReport, path) -> Path:
     """
     workbook = Workbook()
     _write_summary(workbook.active, report)
-    _write_items(workbook.create_sheet(ITEMS_SHEET), report.results)
-    _write_comparison(workbook.create_sheet(COMPARISON_SHEET), report.results)
-    _write_changes(workbook.create_sheet(CHANGES_SHEET), report)
+    _write_items(workbook.create_sheet(text("workbook.items")), report.results)
+    _write_comparison(
+        workbook.create_sheet(text("workbook.comparison")), report.results
+    )
+    _write_changes(workbook.create_sheet(text("workbook.changes")), report)
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -126,32 +122,32 @@ def write_workbook(report: RunReport, path) -> Path:
 
 
 def _write_summary(sheet, report):
-    sheet.title = SUMMARY_SHEET
+    sheet.title = text("workbook.summary")
     situations = report.situations
     previous = report.previous_run
+    batch = "summary.stopped" if report.interrupted else "summary.complete"
+    out_of_stock = Situation.OUT_OF_STOCK.label
+    below_minimum = text("summary.below_minimum")
     rows = [
-        ("Execução", f"{report.started_at:%d/%m/%Y %H:%M}"),
-        ("Planilha de entrada", report.input_name),
-        ("Fornecedores", ", ".join(report.suppliers)),
-        ("Lote", "Interrompido antes do fim" if report.interrupted else "Completo"),
-        ("Itens consultados", len(report.results)),
-        *((situation.value, situations[situation]) for situation in Situation),
-        ("Itens abaixo do estoque mínimo", report.below_minimum),
+        (text("summary.run"), format_moment(report.started_at)),
+        (text("summary.input"), report.input_name),
+        (text("summary.suppliers"), ", ".join(report.suppliers)),
+        (text("summary.batch"), text(batch)),
+        (text("summary.items"), len(report.results)),
+        *((situation.label, situations[situation]) for situation in Situation),
+        (below_minimum, report.below_minimum),
         (
-            "Execução anterior",
-            f"{previous:%d/%m/%Y %H:%M}" if previous else "Nenhuma execução salva",
+            text("summary.previous"),
+            format_moment(previous) if previous else text("summary.no_previous"),
         ),
-        ("Mudanças de preço ou estoque", len(report.changes)),
+        (text("summary.changes"), len(report.changes)),
     ]
     if report.notice:
-        rows.append(("Aviso", report.notice))
-    _write_table(sheet, ("INFORMAÇÃO", "VALOR"), rows)
+        rows.append((text("summary.notice"), report.notice))
+    _write_table(sheet, ("column.information", "column.value"), rows)
 
     lines = {row[0].value: row[0].row for row in sheet.iter_rows(min_row=2)}
-    for title, style in (
-        (Situation.OUT_OF_STOCK.value, _RED),
-        ("Itens abaixo do estoque mínimo", _AMBER),
-    ):
+    for title, style in ((out_of_stock, _RED), (below_minimum, _AMBER)):
         line = lines[title]
         _add_rule(sheet, f"A{line}:B{line}", f"$B${line}>0", style)
 
@@ -170,7 +166,7 @@ def _write_items(sheet, results):
                 item.ean or (found.ean if found else ""),
                 item.sku or (found.sku if found else ""),
                 item.description or (found.description if found else ""),
-                result.situation.value,
+                result.situation.label,
                 item.current_stock,
                 item.minimum_stock,
                 item.daily_usage,
@@ -183,15 +179,15 @@ def _write_items(sheet, results):
                 best_lead_time.supplier_label if best_lead_time else "",
             )
         )
-    _write_table(sheet, ITEM_COLUMNS, rows, {"MELHOR PREÇO": MONEY})
+    _write_table(sheet, ITEM_COLUMNS, rows, {"column.best_price": MONEY})
     if not rows:
         return
 
     column = _column_letters(ITEM_COLUMNS)
     last = len(rows) + 1
-    current, minimum = column["ESTOQUE ATUAL"], column["ESTOQUE MÍNIMO"]
-    stock = column["ESTOQUE NOS FORNECEDORES"]
-    quantity = column["QUANTIDADE SUGERIDA"]
+    current, minimum = column["column.current_stock"], column["column.minimum_stock"]
+    stock = column["column.supplier_stock"]
+    quantity = column["column.suggested_quantity"]
     _add_rule(sheet, f"{stock}2:{stock}{last}", f'AND(${stock}2<>"",${stock}2=0)', _RED)
     _add_rule(
         sheet,
@@ -201,8 +197,8 @@ def _write_items(sheet, results):
     )
     _add_rule(sheet, f"{quantity}2:{quantity}{last}", f"${quantity}2>0", _AMBER)
     for first, second in (
-        ("MELHOR PREÇO", "FORNECEDOR DO MELHOR PREÇO"),
-        ("MELHOR PRAZO (DIAS)", "FORNECEDOR DO MELHOR PRAZO"),
+        ("column.best_price", "column.best_price_supplier"),
+        ("column.best_lead_time", "column.best_lead_time_supplier"),
     ):
         _add_rule(
             sheet,
@@ -224,9 +220,7 @@ def _write_comparison(sheet, results):
                     offer.sku or item.sku,
                     offer.description or item.description,
                     offer.supplier_label,
-                    offer.matched_by.value
-                    if offer.found
-                    else STATUS_TEXTS[offer.status],
+                    offer.matched_by.label if offer.found else status_text(offer),
                     offer.stock,
                     " | ".join(f"{w.name}: {w.quantity}" for w in offer.warehouses),
                     offer.price,
@@ -235,21 +229,25 @@ def _write_comparison(sheet, results):
                     best_label(result.comparison, offer),
                 )
             )
-    _write_table(sheet, COMPARISON_COLUMNS, rows, {"PREÇO": MONEY})
+    _write_table(sheet, COMPARISON_COLUMNS, rows, {"column.price": MONEY})
     if not rows:
         return
 
     column = _column_letters(COMPARISON_COLUMNS)
     last = len(rows) + 1
-    stock, best = column["ESTOQUE TOTAL"], column["MELHOR OFERTA"]
-    price, lead_time = column["PREÇO"], column["PRAZO (DIAS)"]
+    stock, best = column["column.total_stock"], column["column.best_offer"]
+    price, lead_time = column["column.price"], column["column.lead_time"]
     _add_rule(sheet, f"{stock}2:{stock}{last}", f'AND(${stock}2<>"",${stock}2=0)', _RED)
     _add_rule(sheet, f"{best}2:{best}{last}", f'${best}2<>""', _GREEN)
-    for target, text in ((price, BEST_PRICE), (lead_time, BEST_LEAD_TIME)):
+    both = text("result.price_and_lead_time")
+    for target, winner in (
+        (price, text("result.price")),
+        (lead_time, text("result.lead_time")),
+    ):
         _add_rule(
             sheet,
             f"{target}2:{target}{last}",
-            f'OR(${best}2="{text}",${best}2="{BEST_BOTH}")',
+            f'OR(${best}2="{winner}",${best}2="{both}")',
             _GREEN,
         )
 
@@ -259,8 +257,15 @@ def best_label(comparison, offer):
     price = offer is comparison.best_price
     lead_time = offer is comparison.best_lead_time
     if price and lead_time:
-        return BEST_BOTH
-    return BEST_PRICE if price else BEST_LEAD_TIME if lead_time else ""
+        return text("result.price_and_lead_time")
+    if price:
+        return text("result.price")
+    return text("result.lead_time") if lead_time else ""
+
+
+def status_text(offer):
+    """Say why a supplier has no offer, also used by the table of the screen."""
+    return text(_STATUS_KEYS[offer.status])
 
 
 def _write_changes(sheet, report):
@@ -268,44 +273,42 @@ def _write_changes(sheet, report):
         (
             change.item,
             change.supplier_label,
-            change.kind.value,
+            change.kind.label,
             change.before,
             change.after,
             change.difference,
             change.ratio,
-            change.highlight.value,
+            change.highlight.label,
         )
         for change in report.changes
     ]
     if not rows:
-        text = (
-            "Nenhuma mudança desde a execução anterior."
-            if report.previous_run
-            else "Não há execução anterior salva para comparar."
-        )
-        _write_table(sheet, CHANGE_COLUMNS, [(text,)])
+        key = "no_changes" if report.previous_run else "no_previous"
+        _write_table(sheet, CHANGE_COLUMNS, [(text(f"workbook.{key}"),)])
         return
 
-    _write_table(sheet, CHANGE_COLUMNS, rows, {"VARIAÇÃO": PERCENTAGE})
+    _write_table(sheet, CHANGE_COLUMNS, rows, {"column.ratio": PERCENTAGE})
     for line, change in enumerate(report.changes, 2):
         if change.kind == ChangeKind.PRICE:
-            for title in ("ANTES", "AGORA", "DIFERENÇA"):
+            for title in ("column.before", "column.now", "column.difference"):
                 sheet.cell(line, CHANGE_COLUMNS.index(title) + 1).number_format = MONEY
 
     column = _column_letters(CHANGE_COLUMNS)
-    highlight = column["DESTAQUE"]
-    cells = f"{column['DIFERENÇA']}2:{highlight}{len(rows) + 1}"
+    highlight = column["column.highlight"]
+    cells = f"{column['column.difference']}2:{highlight}{len(rows) + 1}"
     for style, highlights in (
         (_RED, (Highlight.PRICE_UP, Highlight.SOLD_OUT)),
         (_AMBER, (Highlight.STOCK_DOWN,)),
         (_GREEN, (Highlight.PRICE_DOWN, Highlight.STOCK_UP, Highlight.RESTOCKED)),
     ):
-        tests = ",".join(f'${highlight}2="{text}"' for text in highlights)
+        tests = ",".join(f'${highlight}2="{item.label}"' for item in highlights)
         _add_rule(sheet, cells, f"OR({tests})", style)
 
 
-def _write_table(sheet, titles, rows, formats=None):
+def _write_table(sheet, columns, rows, formats=None):
+    """``columns`` and ``formats`` use the keys of the titles."""
     formats = formats or {}
+    titles = [text(key) for key in columns]
     for column, title in enumerate(titles, 1):
         cell = sheet.cell(1, column, title)
         cell.font = _HEADER_FONT
@@ -324,7 +327,7 @@ def _write_table(sheet, titles, rows, formats=None):
                 cell.data_type = "s"
             else:
                 cell.value = float(value) if isinstance(value, Decimal) else value
-            number_format = formats.get(titles[column - 1])
+            number_format = formats.get(columns[column - 1])
             if number_format:
                 cell.number_format = number_format
             widths[column - 1] = max(widths[column - 1], len(str(value)))
@@ -337,8 +340,8 @@ def _write_table(sheet, titles, rows, formats=None):
         sheet.auto_filter.ref = f"A1:{get_column_letter(len(titles))}{len(rows) + 1}"
 
 
-def _column_letters(titles):
-    return {title: get_column_letter(i) for i, title in enumerate(titles, 1)}
+def _column_letters(columns):
+    return {key: get_column_letter(i) for i, key in enumerate(columns, 1)}
 
 
 def _add_rule(sheet, cells, formula, style):

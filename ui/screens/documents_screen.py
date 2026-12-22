@@ -7,8 +7,9 @@ from PySide6.QtWidgets import QFileDialog
 
 from config.profile import DocumentKind, ProfileError
 from core.app_state import app_state
+from core.i18n import text as catalog
 from operations.documents import run_batch
-from portals.documents.processor import KIND_LABELS, FolderDelivery, PrinterDelivery
+from portals.documents.processor import FolderDelivery, PrinterDelivery
 from ui.theme import SPACE, label, line
 from ui.widgets.controls import chain_focus, combobox, show_note
 from ui.widgets.file_selector import SPREADSHEETS, FileSelector, samples_directory
@@ -34,8 +35,8 @@ class DocumentsScreen(OperationPage):
         self.supplier_box = combobox("Fornecedor")
         self.supplier_box.setPlaceholderText("Nenhum disponível")
         self.kind_box = combobox("Documento")
-        for kind, text in KIND_LABELS.items():
-            self.kind_box.addItem(text, kind.value)
+        for kind in DocumentKind:
+            self.kind_box.addItem(catalog(f"documents.{kind}"), kind.value)
         self.supplier_note = label("")
         self._add_field(side, "Fornecedor", self.supplier_box)
         side.content.addWidget(self.supplier_note)

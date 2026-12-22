@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from config.address import is_safe_address
 from config.paths import APPLICATION_DIRECTORY
+from core.i18n import text
 
 PROFILES_DIRECTORY = APPLICATION_DIRECTORY / "profiles"
 DEMO_PREFIX = "demo-"
@@ -136,13 +137,13 @@ class _Section:
 
     def __init__(self, data, location):
         if not isinstance(data, dict):
-            raise ProfileError(f"Perfil inválido: '{location}' deve ser um objeto.")
+            raise ProfileError(text("profile.must_be_object", key=location))
         self.data = data
         self.location = location
 
     def _fail(self, key, expected):
         raise ProfileError(
-            f"Perfil inválido: '{self.location}.{key}' deve ser {expected}."
+            text("profile.must_be", key=f"{self.location}.{key}", expected=expected)
         )
 
     def section(self, key):
@@ -151,7 +152,7 @@ class _Section:
     def text(self, key):
         value = self.data.get(key)
         if not isinstance(value, str) or not value.strip():
-            self._fail(key, "um texto não vazio")
+            self._fail(key, text("profile.text"))
         return value
 
     def optional_text(self, key):
@@ -161,7 +162,7 @@ class _Section:
         """Read a path of the portal, or a complete address that is safe."""
         value = self.text(key)
         if urlsplit(value).scheme and not is_safe_address(value):
-            self._fail(key, "um caminho do portal ou um endereço https")
+            self._fail(key, text("profile.path"))
         return value
 
     def optional_path(self, key):
@@ -170,13 +171,13 @@ class _Section:
     def choice(self, key, options):
         value = self.data.get(key)
         if value not in options:
-            self._fail(key, "um destes valores: " + " ".join(options))
+            self._fail(key, text("profile.choice", values=" ".join(options)))
         return value
 
     def flag(self, key):
         value = self.data.get(key, False)
         if not isinstance(value, bool):
-            self._fail(key, "true ou false")
+            self._fail(key, text("profile.flag"))
         return value
 
     def number(self, key, maximum, *, integer=False):
@@ -187,8 +188,8 @@ class _Section:
             or not isinstance(value, accepted)
             or not 0 < value <= maximum
         ):
-            kind = "um número inteiro" if integer else "um número"
-            self._fail(key, f"{kind} maior que 0 e até {maximum}")
+            kind = "profile.integer" if integer else "profile.number"
+            self._fail(key, text(kind, maximum=maximum))
         return value
 
     def fragments(self, key):
@@ -197,7 +198,7 @@ class _Section:
     def patterns(self, key):
         value = self.data.get(key)
         if not isinstance(value, list) or not value:
-            self._fail(key, "uma lista não vazia de listas de textos")
+            self._fail(key, text("profile.text_lists"))
         return tuple(self._fragments(key, pattern) for pattern in value)
 
     def fields(self, key):
@@ -205,7 +206,7 @@ class _Section:
         if not isinstance(value, dict) or not all(
             name and isinstance(content, str) for name, content in value.items()
         ):
-            self._fail(key, "um objeto com valores de texto")
+            self._fail(key, text("profile.text_values"))
         return tuple(value.items())
 
     def selector(self, key, *, link=False):
@@ -228,7 +229,7 @@ class _Section:
             or not value
             or not all(isinstance(item, str) and item for item in value)
         ):
-            self._fail(key, "uma lista não vazia de textos")
+            self._fail(key, text("profile.texts"))
         return tuple(item.lower() for item in value)
 
 
@@ -287,19 +288,15 @@ def parse_profile(data, name):
 def load_profile(name, directory=PROFILES_DIRECTORY):
     """Load ``<directory>/<name>.json``; the name can never contain a path."""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name or ""):
-        raise ProfileError(
-            "O nome de um perfil aceita apenas letras, números, hífen e sublinhado."
-        )
+        raise ProfileError(text("profile.name"))
 
     path = Path(directory) / f"{name}.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise ProfileError(f"Perfil não encontrado: profiles/{name}.json") from exc
+        raise ProfileError(text("profile.not_found", name=name)) from exc
     except (OSError, ValueError) as exc:
-        raise ProfileError(
-            f"Não foi possível ler o perfil profiles/{name}.json"
-        ) from exc
+        raise ProfileError(text("profile.unreadable", name=name)) from exc
     return parse_profile(data, name)
 
 

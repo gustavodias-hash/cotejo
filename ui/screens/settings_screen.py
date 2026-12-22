@@ -43,7 +43,7 @@ TITLE_TIPS = {
     "Tentativas": "Vezes que uma requisição é tentada antes de desistir",
 }
 REMEMBERED = (
-    f"A senha lembrada fica no {vault.VAULT_NAME}. Sem essa opção, ela vale até o "
+    f"A senha lembrada fica no {vault.vault_name()}. Sem essa opção, ela vale até o "
     "programa fechar. O endereço e o usuário ficam no arquivo .env."
 )
 NOT_REMEMBERED = (

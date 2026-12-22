@@ -14,6 +14,7 @@ from pathlib import Path
 from pypdf import PdfReader, PdfWriter, Transformation
 
 from core.app_state import app_state
+from core.i18n import text
 from core.text import comparable
 
 try:
@@ -40,31 +41,26 @@ class PrintFailureReason(Enum):
     EXECUTION = "execution"
 
 
-_FAILURE_MESSAGES = {
-    PrintFailureReason.UNSUPPORTED_PLATFORM: (
-        "A impressão funciona somente no Windows. "
-        "Em outros sistemas, use o modo demo (--demo)."
-    ),
-    PrintFailureReason.PDF_UNAVAILABLE: "O PDF da página não foi encontrado.",
-    PrintFailureReason.PRINTER_UNAVAILABLE: "Não há impressora instalada.",
-    PrintFailureReason.EXECUTABLE_UNAVAILABLE: (
-        "O SumatraPDF não foi encontrado; confira SUMATRA_PATH."
-    ),
-    PrintFailureReason.TIMEOUT: "A impressora não respondeu a tempo.",
-    PrintFailureReason.INITIALIZATION: "O SumatraPDF não pôde ser iniciado.",
-    PrintFailureReason.NONZERO_EXIT: "O SumatraPDF encerrou com falha.",
-    PrintFailureReason.EXECUTION: "Falha inesperada ao imprimir.",
+_FAILURE_KEYS = {
+    PrintFailureReason.UNSUPPORTED_PLATFORM: "printing.windows_only",
+    PrintFailureReason.PDF_UNAVAILABLE: "printing.missing_page",
+    PrintFailureReason.PRINTER_UNAVAILABLE: "printing.no_printer",
+    PrintFailureReason.EXECUTABLE_UNAVAILABLE: "printing.no_sumatra",
+    PrintFailureReason.TIMEOUT: "printing.timeout",
+    PrintFailureReason.INITIALIZATION: "printing.not_started",
+    PrintFailureReason.NONZERO_EXIT: "printing.exit_code",
+    PrintFailureReason.EXECUTION: "printing.unexpected",
 }
 
 
 class PrintingError(Exception):
     def __init__(self, reason, message=None):
         self.reason = reason
-        super().__init__(message or _FAILURE_MESSAGES[reason])
+        super().__init__(message or failure_message(reason))
 
 
 def failure_message(reason):
-    return _FAILURE_MESSAGES[reason]
+    return text(_FAILURE_KEYS[reason])
 
 
 def _printing_error(reason):
@@ -234,4 +230,4 @@ def print_pdf(
 def pdf_file_name(name):
     """Build a plain file name that cannot leave the chosen folder."""
     slug = re.sub(r"[^a-z0-9]+", "-", comparable(name)).strip("-")
-    return f"{slug or 'documento'}.pdf"
+    return f"{slug or text('file.document')}.pdf"

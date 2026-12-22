@@ -7,6 +7,7 @@ from pathlib import Path
 
 from core.batch_engine import BatchEngine
 from core.changes import find_changes
+from core.i18n import format_moment, format_number, text
 from core.models import item_from_term
 from core.results import ItemResult
 from operations.context import OperationCancelledError, Outcome
@@ -25,8 +26,6 @@ from services.supplier_pool import SupplierPool, SuppliersUnavailableError
 from services.workbook_service import RunReport, write_workbook
 
 logger = logging.getLogger(__name__)
-
-INTERNAL_ERROR = "A consulta parou por uma falha interna."
 
 
 @dataclass(frozen=True)
@@ -62,7 +61,7 @@ def run_manual(context, term, connections):
         return Outcome(FAILED, error=str(exc))
     except Exception:
         logger.debug("Manual lookup failed", exc_info=True)
-        return Outcome(FAILED, error=INTERNAL_ERROR)
+        return Outcome(FAILED, error=text("batch.lookup_failed"))
     finally:
         pool.close()
 
@@ -79,7 +78,7 @@ def run_batch(context, request: BatchRequest) -> Outcome:
         for warning in sheet.warnings:
             context.log.warning(warning)
         if not sheet.items:
-            return Outcome(FAILED, error="A planilha não tem itens para consultar.")
+            return Outcome(FAILED, error=text("batch.nothing_to_look_up"))
 
         status, error, results = _query_items(context, sheet.items, request.connections)
         answered = any(offer.found for result in results for offer in result.offers)
@@ -93,10 +92,10 @@ def run_batch(context, request: BatchRequest) -> Outcome:
         return Outcome(FAILED, error=str(exc))
     except OSError:
         logger.debug("Result not saved", exc_info=True)
-        return Outcome(FAILED, error="A planilha de resultado não pôde ser gravada.")
+        return Outcome(FAILED, error=text("batch.not_saved"))
     except Exception:
         logger.debug("Batch failed", exc_info=True)
-        return Outcome(FAILED, error=INTERNAL_ERROR)
+        return Outcome(FAILED, error=text("batch.lookup_failed"))
 
 
 def _query_items(context, items, connections):
@@ -136,15 +135,12 @@ def _deliver(context, request, started_at, status, results):
 
     path = write_workbook(report, request.output_path)
     if path != Path(request.output_path):
-        context.log.warning(
-            f"O arquivo de saída estava em uso; o resultado foi para {path.name}."
-        )
-    context.log.info(f"Planilha de resultado gravada: {path.name}.")
+        context.log.warning(text("batch.file_in_use", name=path.name))
+    context.log.info(text("batch.saved", name=path.name))
     if previous is not None:
-        context.log.info(
-            f"Mudanças desde {previous.started_at:%d/%m/%Y %H:%M}: "
-            f"{len(report.changes)}."
-        )
+        date = format_moment(previous.started_at)
+        count = format_number(len(report.changes))
+        context.log.info(text("batch.changes_since", date=date, count=count))
 
     history.save(
         SavedRun(

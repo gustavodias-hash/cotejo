@@ -3,6 +3,7 @@
 from urllib.parse import unquote
 
 from config.profile import DocumentKind, ElementSelector
+from core.i18n import text
 from core.models import Item
 from services.portal_service import PortalService, PortalServiceError
 
@@ -24,7 +25,7 @@ class DocumentsPortalService(PortalService):
         with self._translated_errors():
             content = self._client.fetch_bytes(page.url, href)
         if not content.startswith(b"%PDF-"):
-            raise PortalServiceError(f"{self.label}: o arquivo recebido não é um PDF.")
+            raise PortalServiceError(text("documents.not_a_pdf", supplier=self.label))
         return content
 
     def _find_link(self, document, kind):

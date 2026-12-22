@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 from core.app_state import app_state
 from cotejo import __version__
 from demo.spreadsheets import DOCUMENTS, REPLENISHMENT, SAMPLES_DIRECTORY
-from services.spreadsheet_guard import TOO_MANY_ROWS
+from services.spreadsheet_guard import too_many_rows
 from tests.qt_support import flush_deleted_widgets, wait_until
 from tests.support import use_fake_vault
 from ui.application import Application, MainWindow
@@ -319,7 +319,7 @@ class QtUiTests(unittest.TestCase):
         for message in (
             "A planilha precisa de uma coluna EAN, SKU ou DESCRIÇÃO.",
             "Descompactada, a planilha passa do limite de 200 MB.",
-            TOO_MANY_ROWS,
+            too_many_rows(),
         ):
             selector.refuse(message)
             QApplication.processEvents()

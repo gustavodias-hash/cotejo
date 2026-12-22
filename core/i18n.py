@@ -42,10 +42,10 @@ class Catalog:
             Language.PORTUGUESE: portuguese,
         }
 
-    def __call__(self, key: str, **values) -> str:
+    def __call__(self, key: str, /, **values) -> str:
         return self.texts[_active][key].format(**values)
 
-    def count(self, key: str, count: int, **values) -> str:
+    def count(self, key: str, count: int, /, **values) -> str:
         """Use the singular or the plural text, with the count already formatted."""
         form = "one" if count == 1 else "other"
         return self(f"{key}.{form}", count=format_number(count), **values)

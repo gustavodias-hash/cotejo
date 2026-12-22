@@ -13,6 +13,7 @@ from pathlib import Path
 from config.profile import ProfileError
 from config.settings import ApplicationSettings
 from core.activity_log import LogEntry, export_log
+from core.i18n import Language, text
 from operations.context import OperationContext, Outcome
 from operations.lookup import BatchRequest, run_batch
 
@@ -27,33 +28,35 @@ STOP_SIGNALS = tuple(
 )
 
 
+def requested_language(argv=None):
+    """Find ``--lang`` before the real parser, whose help is in that language."""
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--lang", nargs="?")
+    return parser.parse_known_args(argv)[0].lang
+
+
 def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(
         prog="python -m cotejo",
-        description="Consulta fornecedores em lote, sem abrir a interface.",
+        description=text("cli.description"),
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    batch = commands.add_parser(
-        "batch", help="consulta uma planilha de itens e grava o resultado"
-    )
-    batch.add_argument(
-        "--input", required=True, type=Path, help="planilha XLSX, XLS ou ODS"
-    )
-    batch.add_argument(
-        "--output", required=True, type=Path, help="planilha de resultado (.xlsx)"
-    )
+    batch = commands.add_parser("batch", help=text("cli.batch"))
+    batch.add_argument("--input", required=True, type=Path, help=text("cli.input"))
+    batch.add_argument("--output", required=True, type=Path, help=text("cli.output"))
     batch.add_argument(
         "--profiles",
         default="",
-        help="perfis separados por vírgula; sem isso, vale a escolha salva",
+        help=text("cli.profiles"),
     )
-    batch.add_argument("--log", type=Path, help="exporta o registro (.csv ou .txt)")
+    batch.add_argument("--log", type=Path, help=text("cli.log"))
+    batch.add_argument("--demo", action="store_true", help=text("cli.demo"))
     batch.add_argument(
-        "--demo", action="store_true", help="usa os portais simulados deste computador"
+        "--lang", choices=[str(name) for name in Language], help=text("cli.language")
     )
     arguments = parser.parse_args(argv)
     if arguments.output.suffix.lower() != ".xlsx":
-        parser.error("--output deve terminar em .xlsx")
+        parser.error(text("cli.output_type"))
     return arguments
 
 
@@ -62,14 +65,17 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
 
-    arguments = parse_arguments(argv)
     settings = ApplicationSettings()
+    settings.apply_language(requested_language(argv))
+    arguments = parse_arguments(argv)
     portals = None
     try:
         if arguments.demo or settings.demo_requested:
             from demo.runtime import start_demo
 
             portals = start_demo(settings, latency=0)
+        # The demo mode has its own saved choices.
+        settings.apply_language(arguments.lang)
         return _run(arguments, settings)
     except ProfileError as exc:
         print(exc, file=sys.stderr)
@@ -104,7 +110,7 @@ def _run(arguments, settings):
         try:
             export_log(entries, arguments.log)
         except OSError:
-            context.log.error("O registro da execução não pôde ser gravado.")
+            context.log.error(text("cli.log_not_saved"))
     return EXIT_CODES[outcome.status]
 
 
@@ -118,7 +124,7 @@ def _run_until_done(context, request) -> Outcome:
     def request_stop(_signal, _frame):
         if not context.cancel_event.is_set():
             context.cancel()
-            context.log.warning("Interrompendo assim que a etapa atual terminar.")
+            context.log.warning(text("cli.stopping"))
 
     previous = {number: signal.signal(number, request_stop) for number in STOP_SIGNALS}
     try:

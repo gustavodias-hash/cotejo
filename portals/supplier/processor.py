@@ -1,5 +1,6 @@
 """Supplier portal: collect the offers of every supplier for one item."""
 
+from core.i18n import format_number, format_price, text
 from core.models import Item
 from core.results import ItemResult
 
@@ -21,7 +22,7 @@ class SupplierProcessor:
             offers = self.pool.find_offers(item)
             self._offers_by_item[item.key] = offers
         else:
-            self.log.info(f"{item.title}: item repetido; resposta reaproveitada.")
+            self.log.info(text("batch.repeated", title=item.title))
 
         result = ItemResult(item, offers)
         self.results.append(result)
@@ -31,17 +32,12 @@ class SupplierProcessor:
 
 def describe(result: ItemResult) -> str:
     """Summarize one item in a single line of the log."""
-    parts = [f"{result.item.title}: {result.situation.value}"]
+    parts = [f"{result.item.title}: {result.situation.label}"]
     best = result.comparison.best_price
     if best is not None:
-        parts.append(f"{format_price(best.price)} em {best.supplier_label}")
+        price = format_price(best.price)
+        parts.append(text("batch.offer", price=price, supplier=best.supplier_label))
     if result.replenishment is not None and result.replenishment.needed:
-        parts.append(f"sugestão de {result.replenishment.suggested_quantity}")
+        quantity = format_number(result.replenishment.suggested_quantity)
+        parts.append(text("batch.suggestion", quantity=quantity))
     return " | ".join(parts)
-
-
-def format_price(price) -> str:
-    """Write a price in the Brazilian format."""
-    if price is None:
-        return "-"
-    return "R$ " + f"{price:,.2f}".translate(str.maketrans(",.", ".,"))

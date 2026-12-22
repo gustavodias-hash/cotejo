@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import requests
 
 from core.gtin import normalize_ean
+from core.i18n import format_number, text
 from core.models import Item, MatchedBy
 from core.text import comparable
 from services.portal_http_client import (
@@ -24,36 +25,30 @@ logger = logging.getLogger(__name__)
 MAX_RESULT_PAGES = 10
 
 
-def _megabytes(kind):
-    return SIZE_LIMITS[kind] // (1024 * 1024)
-
-
-_INSECURE_REDIRECT = (
-    "o portal redirecionou para um endereço sem https; a conexão foi recusada."
-)
-_PAGE_TOO_LARGE = f"a página passou do limite de {_megabytes('page')} MB."
+# Code of the client error and key of its text.
 _LOGIN_ERRORS = {
-    "not_configured": "faltam o endereço, o usuário ou a senha.",
-    "refused": "usuário ou senha não aceitos.",
-    "unexpected_page": "a página de acesso não corresponde ao perfil.",
-    "unsupported_method": "o formulário de acesso não corresponde ao perfil.",
-    "temporary": "o portal está indisponível no momento.",
-    "insecure_address": "o endereço precisa começar com https://.",
-    "insecure_redirect": _INSECURE_REDIRECT,
-    "page_too_large": _PAGE_TOO_LARGE,
+    "not_configured": "portal.missing_account",
+    "refused": "portal.refused_login",
+    "unexpected_page": "portal.login_page",
+    "unsupported_method": "portal.login_form",
+    "temporary": "portal.unavailable",
+    "insecure_address": "portal.needs_https",
+    "insecure_redirect": "portal.insecure_redirect",
+    "page_too_large": "portal.page_too_large",
 }
 # These problems affect every item, so there is no reason to go on.
 _FATAL_ERRORS = {
-    "incompatible_form": "o formulário de busca não corresponde ao perfil.",
-    "unsupported_method": "o formulário de busca usa um método desconhecido.",
-    "cross_origin": "um link do portal aponta para outro endereço.",
-    "insecure_redirect": _INSECURE_REDIRECT,
+    "incompatible_form": "portal.search_form",
+    "unsupported_method": "portal.search_method",
+    "cross_origin": "portal.outside_link",
+    "insecure_redirect": "portal.insecure_redirect",
 }
 _ITEM_ERRORS = {
-    "temporary": "o portal está indisponível no momento.",
-    "page_too_large": _PAGE_TOO_LARGE,
-    "file_too_large": f"o PDF passou do limite de {_megabytes('file')} MB.",
+    "temporary": "portal.unavailable",
+    "page_too_large": "portal.page_too_large",
+    "file_too_large": "portal.pdf_too_large",
 }
+_SIZES = {"portal.page_too_large": "page", "portal.pdf_too_large": "file"}
 
 
 class PortalServiceError(Exception):
@@ -148,8 +143,7 @@ class PortalService:
                     )
                 if exact:
                     self.log.warning(
-                        f"{self.label}: mais de um produto para {term}; "
-                        "o item ficou sem resultado."
+                        text("portal.ambiguous", supplier=self.label, term=term)
                     )
                     return None
                 if not rows or next_href is None:
@@ -190,10 +184,22 @@ class PortalService:
         return not item.ean or not row.ean or row.ean == item.ean
 
     def _log_retry(self, reason, attempt, attempts, delay):
-        seconds = f"{delay:.1f}".replace(".", ",")
         self.log.warning(
-            f"{self.label}: {reason}; tentativa {attempt} de {attempts} em {seconds} s."
+            text(
+                "portal.retry",
+                supplier=self.label,
+                reason=reason,
+                attempt=attempt,
+                attempts=attempts,
+                seconds=format_number(delay, 1),
+            )
         )
+
+    def _error(self, key, fatal=False):
+        size = SIZE_LIMITS[_SIZES[key]] // (1024 * 1024) if key in _SIZES else None
+        reason = text(key, limit=size)
+        message = text("portal.message", supplier=self.label, reason=reason)
+        return PortalServiceError(message, fatal=fatal)
 
     @contextmanager
     def _translated_errors(self):
@@ -203,15 +209,11 @@ class PortalService:
         except PortalHttpCancellationError as exc:
             raise PortalCancelledError() from exc
         except PortalHttpAuthenticationError as exc:
-            text = _LOGIN_ERRORS.get(exc.code, "não foi possível entrar no portal.")
-            raise PortalServiceError(f"{self.label}: {text}", fatal=True) from exc
+            key = _LOGIN_ERRORS.get(exc.code, "portal.login_failed")
+            raise self._error(key, fatal=True) from exc
         except PortalHttpSessionError as exc:
-            raise PortalServiceError(
-                f"{self.label}: a sessão expirou ou não foi aberta.", fatal=True
-            ) from exc
+            raise self._error("portal.session", fatal=True) from exc
         except PortalHttpError as exc:
             if exc.code in _FATAL_ERRORS:
-                text = _FATAL_ERRORS[exc.code]
-                raise PortalServiceError(f"{self.label}: {text}", fatal=True) from exc
-            text = _ITEM_ERRORS.get(exc.code, "a consulta falhou.")
-            raise PortalServiceError(f"{self.label}: {text}") from exc
+                raise self._error(_FATAL_ERRORS[exc.code], fatal=True) from exc
+            raise self._error(_ITEM_ERRORS.get(exc.code, "portal.failed")) from exc

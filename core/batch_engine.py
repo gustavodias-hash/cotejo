@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable, Sequence
 
 from core.activity_log import ActivityLog
+from core.i18n import format_number, text
 from core.models import Item
 
 logger = logging.getLogger(__name__)
@@ -36,7 +37,7 @@ class BatchEngine:
 
     def run(self, items: Sequence[Item]):
         if not items:
-            self.log.warning("A planilha não tem itens para processar.")
+            self.log.warning(text("batch.no_items"))
             return
 
         try:
@@ -56,11 +57,10 @@ class BatchEngine:
             self.resource.close()
 
         if self.stop_requested:
-            self.log.warning(
-                f"Lote interrompido: {self.processed} de {len(items)} itens."
-            )
+            done = format_number(self.processed)
+            self.log.warning(text.count("batch.stopped", len(items), done=done))
         else:
-            self.log.info(f"Lote concluído: {self.processed} itens.")
+            self.log.info(text.count("batch.completed", self.processed))
 
     def stop(self):
         self.stop_requested = True
@@ -72,4 +72,4 @@ class BatchEngine:
             raise
         except Exception:
             logger.debug("Item on line %s failed", item.line, exc_info=True)
-            self.log.error(f"Linha {item.line}: item não processado por falha interna.")
+            self.log.error(text("batch.item_failed", row=item.line))
