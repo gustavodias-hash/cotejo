@@ -1,5 +1,11 @@
 -r requirements.txt
 Pillow==13.0.0
+mypy==2.4.1
+pandas-stubs==3.1.2.261202
 pip-audit==2.10.1
 pyinstaller==6.22.3
 ruff==0.17.7
+types-openpyxl==3.1.5.20261204
+types-pywin32==312.0.0.20261215
+types-requests==2.33.0.20261030
+uv==0.14.0

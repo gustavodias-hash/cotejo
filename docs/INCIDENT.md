@@ -18,7 +18,7 @@ Cotejo runs only on the computer of the person who uses it: there is no server, 
 
 - Work in a private fork of the advisory while the problem is not public.
 - Write a test that fails with the problem, then the fix.
-- For a dependency, update the exact pin and run the whole suite.
+- For a dependency, update the exact pin, write `requirements-lock.txt` again and run the whole suite.
 
 ## 4. Publish
 

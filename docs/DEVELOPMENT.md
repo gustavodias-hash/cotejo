@@ -109,9 +109,22 @@ python -m pip check
 ```
 
 - `requirements.txt` has what the program imports.
-- `requirements-dev.txt` adds Ruff, PyInstaller, Pillow and pip-audit, which only the tools and the checks use.
+- `requirements-dev.txt` adds Ruff, mypy and its stubs, uv, PyInstaller, Pillow and pip-audit, which only the tools and the checks use.
+- `requirements-lock.txt` is generated from these two. It has the exact version and the hashes of every package, direct or not, for Windows and Linux. CI installs only from it, also to build the `.exe`:
 
-Every requirement has an exact version. After changing one, run `tests/test_dependencies.py`, which compares the files with the imports of the code. Dependabot proposes updates every week, seven days after a version is published; security updates do not wait.
+```bash
+python -m pip install --require-hashes -r requirements-lock.txt
+```
+
+Every requirement has an exact version. After changing one, write the lock file again and commit it together:
+
+```bash
+python -m uv pip compile --universal --generate-hashes --python-version 3.14 requirements-dev.txt -o requirements-lock.txt
+```
+
+The command keeps the versions of the indirect packages that are already in the file. To update one of them, add `--upgrade-package <name>`; to update all, `--upgrade`.
+
+`tests/test_dependencies.py` compares the files with the imports of the code, and the lock file with the other two. Dependabot proposes updates every week, seven days after a version is published; security updates do not wait. If that test fails in one of its pull requests, run the command above in the branch and commit the result.
 
 ## Tests
 
@@ -135,7 +148,7 @@ CI runs these on every push, besides the tests:
 python -m ruff check .
 python -m ruff format --check .
 python -m pip check
-python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940
+python -m pip_audit -r requirements-lock.txt --ignore-vuln CVE-2026-137940
 ```
 
 `pip-audit` fails if any dependency, direct or not, has a known vulnerability. An exception needs its reason and a review date in this file.

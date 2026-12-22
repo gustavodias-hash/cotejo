@@ -16,7 +16,7 @@ python -m tools.capture_screenshots         # regenerate docs/screenshots/ and t
 python main.py --smoke-test                 # open the app off screen, check it and close it
 python -m tools.build_release               # .zip, smoke test and SHA-256 in dist/, Windows only
 python -m tools.measure_batch               # time and memory of 5,000 items, off screen
-python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940
+python -m pip_audit -r requirements-lock.txt --ignore-vuln CVE-2026-137940
 ```
 
 ## Structure
@@ -48,7 +48,7 @@ python -m pip_audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CV
 - Real printing is Windows only. Everything else must run on Linux too.
 - Widgets are used only from the interface thread; operations report through signals.
 - Each supplier has its own thread and session; the order of the results never depends on which one answers first.
-- Requirements use exact pins (`tests/test_dependencies.py` checks them).
+- `requirements.txt` and `requirements-dev.txt` list only the direct dependencies, with exact pins. `requirements-lock.txt` is generated from them, with every version and hash, and CI installs only from it. Never edit it by hand: the command is in `docs/DEVELOPMENT.md`, and `tests/test_dependencies.py` checks the three files.
 - The version is in `pyproject.toml`, `cotejo/__init__.py` and `CHANGELOG.md`; `tests/test_release.py` checks that they match.
 
 ## Conventions

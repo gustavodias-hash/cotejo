@@ -10,9 +10,21 @@ from services.item_reader import ENGINES
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENTS = PROJECT_ROOT / "requirements.txt"
 REQUIREMENTS_DEV = PROJECT_ROOT / "requirements-dev.txt"
+REQUIREMENTS_LOCK = PROJECT_ROOT / "requirements-lock.txt"
 
 # Only the tools use these; the program itself never imports them.
-DEV_DEPENDENCIES = {"pillow", "pip-audit", "pyinstaller", "ruff"}
+DEV_DEPENDENCIES = {
+    "mypy",
+    "pandas-stubs",
+    "pillow",
+    "pip-audit",
+    "pyinstaller",
+    "ruff",
+    "types-openpyxl",
+    "types-pywin32",
+    "types-requests",
+    "uv",
+}
 
 DIRECT_DEPENDENCIES = {
     "keyring",
@@ -253,6 +265,35 @@ def _validate_dev_manifest(text):
     return {requirement["name"]: requirement for requirement in requirements}
 
 
+LOCK_PATTERN = re.compile(
+    r"^(?P<name>[A-Za-z0-9][A-Za-z0-9_.-]*)==(?P<version>[A-Za-z0-9_.+!-]+)"
+    r"(?:\s*;\s*[^\\]+?)?"
+    r"(?:\s+--hash=sha256:[0-9a-f]{64})+$"
+)
+
+
+def _parse_lock(text):
+    """Return the versions of each package; one may differ between systems."""
+    versions = {}
+    for line in text.replace("\\\n", " ").splitlines():
+        content = line.strip()
+        if not content or content.startswith("#"):
+            continue
+        match = LOCK_PATTERN.fullmatch(content)
+        if match is None:
+            raise ValueError(f"Locked without a version or a hash: {content[:60]}")
+        name = _normalize_package_name(match.group("name"))
+        versions.setdefault(name, set()).add(match.group("version"))
+    return versions
+
+
+def _validate_lock(text, direct_requirements):
+    locked = _parse_lock(text)
+    for name, requirement in direct_requirements.items():
+        if locked.get(name) != {requirement["version"]}:
+            raise ValueError(f"The lock file is out of date: {name}")
+
+
 class DependencyManifestTests(unittest.TestCase):
     def test_manifest_has_exact_content(self):
         text = REQUIREMENTS.read_text(encoding="utf-8")
@@ -371,6 +412,42 @@ class DependencyManifestTests(unittest.TestCase):
             with self.subTest(case=case):
                 with self.assertRaises(ValueError):
                     _validate_dev_manifest(case)
+
+
+class DependencyLockTests(unittest.TestCase):
+    def setUp(self):
+        self.lock = REQUIREMENTS_LOCK.read_text(encoding="utf-8")
+        self.direct = {
+            **_validate_manifest(REQUIREMENTS.read_text(encoding="utf-8")),
+            **_validate_dev_manifest(REQUIREMENTS_DEV.read_text(encoding="utf-8")),
+        }
+
+    def test_lock_has_every_direct_dependency_with_the_same_version(self):
+        _validate_lock(self.lock, self.direct)
+
+    def test_lock_rejects_another_version_of_a_direct_dependency(self):
+        version = self.direct["requests"]["version"]
+        changed = self.lock.replace(f"\nrequests=={version} ", "\nrequests==0.0.1 ")
+        self.assertNotEqual(changed, self.lock)
+        with self.assertRaisesRegex(ValueError, "out of date: requests"):
+            _validate_lock(changed, self.direct)
+
+    def test_lock_rejects_a_missing_direct_dependency(self):
+        with self.assertRaisesRegex(ValueError, "out of date"):
+            _validate_lock("", self.direct)
+
+    def test_lock_rejects_a_package_without_a_hash(self):
+        one_hash = "example==1.0 \\\n    --hash=sha256:" + "a" * 64 + "\n"
+        self.assertEqual(_parse_lock(one_hash), {"example": {"1.0"}})
+        for case in (
+            "example==1.0\n",
+            'example==1.0 ; sys_platform == "win32"\n',
+            one_hash.replace("a" * 64, "a" * 63),
+            one_hash.replace("==1.0", ">=1.0"),
+        ):
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, "without a version or a hash"):
+                    _parse_lock(case)
 
 
 if __name__ == "__main__":
