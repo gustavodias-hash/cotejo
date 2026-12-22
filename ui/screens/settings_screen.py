@@ -24,33 +24,24 @@ from config.profile import (
 )
 from config.settings import account_variable
 from core.app_state import app_state
+from core.i18n import text
 from operations.access import check_access
 from operations.documents import load_printers
-from ui.theme import CONTROL, SPACE, label, line, set_message
-from ui.widgets.controls import action_button, combobox
+from ui.language import language_manager, phrase
+from ui.theme import CONTROL, SPACE, label, line
+from ui.widgets.controls import action_button, combobox, rewrite, show_phrase
 from ui.widgets.links import link, link_label
 from ui.widgets.operation_page import RunnerPage
 
-DEFAULT_PRINTER = "Impressora padrão do Windows"
-NO_PROFILES = (
-    "Nenhum perfil encontrado. Copie um dos arquivos demo-supplier da pasta "
-    "profiles, adapte ao portal do fornecedor e abra o programa de novo. Para "
-    "experimentar sem configurar nada, abra o programa com --demo."
+# Keys of the titles and of their explanations.
+TITLES = (
+    ("settings.use", None),
+    ("settings.username", None),
+    ("settings.password", None),
+    ("settings.rate", "settings.rate_hint"),
+    ("settings.attempts", "settings.attempts_hint"),
+    ("settings.access", None),
 )
-TITLES = ("Usar nas consultas", "Usuário", "Senha", "Req./s", "Tentativas", "Acesso")
-TITLE_TIPS = {
-    "Req./s": "Máximo de requisições por segundo neste portal",
-    "Tentativas": "Vezes que uma requisição é tentada antes de desistir",
-}
-REMEMBERED = (
-    f"A senha lembrada fica no {vault.vault_name()}. Sem essa opção, ela vale até o "
-    "programa fechar. O endereço e o usuário ficam no arquivo .env."
-)
-NOT_REMEMBERED = (
-    "Usuário e senha valem até o programa fechar. Para guardar o acesso, use o "
-    "arquivo .env."
-)
-DEMO_PASSWORDS = "No modo demo, nenhuma senha é guardada."
 TEXT_WIDTH = 180
 NUMBER_WIDTH = 84
 
@@ -62,15 +53,14 @@ class SupplierRow:
         self.name = name
         self.original = None
         self.selected = QCheckBox(name)
-        self.selected.setToolTip("Usar nas consultas")
-        self.address = link_label(role="muted")
+        self.address = link_label("muted")
         self.status = label("")
         self.widgets = (self.selected,)
         try:
-            self.original = load_profile(name, app_state.settings.profiles_directory)
-        except ProfileError as exc:
+            self.original = self._load()
+        except ProfileError:
             self.selected.setEnabled(False)
-            set_message(self.status, str(exc), "error")
+            show_phrase(self.status, self._profile_problem, "error")
             return
 
         connection = app_state.settings.connection(name)
@@ -81,7 +71,6 @@ class SupplierRow:
         self.password = QLineEdit(connection.account.password)
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.rate = QDoubleSpinBox()
-        self.rate.setLocale(QLocale("pt_BR"))
         self.rate.setDecimals(1)
         self.rate.setRange(0.1, MAXIMUM_REQUESTS_PER_SECOND)
         self.rate.setValue(connection.profile.limits.requests_per_second)
@@ -89,34 +78,55 @@ class SupplierRow:
         self.attempts.setRange(1, MAXIMUM_ATTEMPTS)
         self.attempts.setValue(connection.profile.limits.max_attempts)
         self.fields = (self.username, self.password, self.rate, self.attempts)
-        for title, field in zip(TITLES[1:], self.fields):
+        for field in self.fields:
             field.setFixedHeight(CONTROL["field"])
-            text = isinstance(field, QLineEdit)
-            field.setFixedWidth(TEXT_WIDTH if text else NUMBER_WIDTH)
-            field.setAccessibleName(f"{title} de {self.original.label}")
-        self.test_button = action_button("Testar", partial(test_access, self))
-        self.test_button.setAccessibleName(f"Testar acesso a {self.original.label}")
+            written = isinstance(field, QLineEdit)
+            field.setFixedWidth(TEXT_WIDTH if written else NUMBER_WIDTH)
+        self.test_button = action_button("", partial(test_access, self))
         self.widgets = (self.selected, *self.fields, self.test_button)
-        self.remember = QCheckBox("Lembrar senha neste computador")
-        self.remember.setAccessibleName(
-            f"Lembrar neste computador a senha de {self.original.label}"
-        )
-        self.forget_button = action_button(
-            "Esquecer senha", partial(forget_password, self)
-        )
+        self.remember = QCheckBox()
+        self.forget_button = action_button("", partial(forget_password, self))
         self.forget_button.setFixedHeight(26)
         # The line keeps its height when there is nothing to forget.
         policy = self.forget_button.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
         self.forget_button.setSizePolicy(policy)
-        self.forget_button.setAccessibleName(
-            f"Esquecer a senha de {self.original.label}"
-        )
         if app_state.settings.can_remember_passwords:
             self.widgets += (self.remember, self.forget_button)
         else:
             self.remember.setEnabled(False)
         self.show_remembered()
+
+    def _load(self):
+        return load_profile(self.name, app_state.settings.profiles_directory)
+
+    def _profile_problem(self):
+        """Read the profile again: the reason comes in the language in use."""
+        try:
+            self._load()
+        except ProfileError as exc:
+            return str(exc)
+        return ""
+
+    def refresh_language(self, colors):
+        self.selected.setToolTip(text("settings.use"))
+        rewrite(self.status)
+        if not self.usable:
+            return
+        supplier = self.original.label
+        for (key, _hint), field in zip(TITLES[1:], self.fields):
+            name = text("settings.field_of", field=text(key), supplier=supplier)
+            field.setAccessibleName(name)
+        for field in (self.rate, self.attempts):
+            field.setLocale(QLocale(language_manager.current))
+        for button, key, name in (
+            (self.test_button, "settings.test", "settings.test_supplier"),
+            (self.remember, "settings.remember", "settings.remember_supplier"),
+            (self.forget_button, "settings.forget", "settings.forget_supplier"),
+        ):
+            button.setText(text(key))
+            button.setAccessibleName(text(name, supplier=supplier))
+        self.refresh_theme(colors)
 
     @property
     def usable(self):
@@ -172,7 +182,7 @@ class SupplierRow:
             self.address.setText(link(self.base_url, escape(self.base_url), colors))
         else:
             variable = account_variable(self.name, "URL")
-            self.address.setText(f"Falta {variable} no .env")
+            self.address.setText(text("settings.missing_variable", variable=variable))
 
     def limits(self):
         """Save only what differs from the profile, so its updates still apply."""
@@ -185,8 +195,10 @@ class SupplierRow:
 
 
 class SettingsScreen(RunnerPage):
+    title = "nav.settings"
+
     def __init__(self, theme_manager, parent=None):
-        super().__init__("Configurações", theme_manager, parent)
+        super().__init__(theme_manager, parent)
         settings = app_state.settings
         self._tested_row = None
         self._printers_loaded = False
@@ -197,36 +209,32 @@ class SettingsScreen(RunnerPage):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*([SPACE["md"]] * 4))
         layout.setSpacing(SPACE["md"])
-        layout.addWidget(label("Fornecedores", "heading"))
-        self.no_profiles = label("" if self.rows else NO_PROFILES)
+        self.suppliers_title = label("", "heading")
+        layout.addWidget(self.suppliers_title)
+        self.column_titles = [label("", "muted", wrap=False) for _title in TITLES]
+        self.no_profiles = label("")
+        self.password_note = label("", "muted")
         if self.rows:
             layout.addLayout(self._build_grid())
-            if not vault.is_available():
-                text = NOT_REMEMBERED
-            else:
-                text = REMEMBERED if settings.demo is None else DEMO_PASSWORDS
-            self.password_note = label(text, "muted")
             layout.addWidget(self.password_note)
         else:
             self.no_profiles.setMaximumWidth(560)
             layout.addWidget(self.no_profiles)
         layout.addWidget(line())
 
-        layout.addWidget(label("Impressora", "heading"))
-        self.printer_box = combobox("Impressora dos documentos")
+        self.printer_title = label("", "heading")
+        layout.addWidget(self.printer_title)
+        self.printer_box = combobox()
         self.printer_box.setFixedWidth(320)
-        self.printer_box.addItem(DEFAULT_PRINTER, "")
+        self.printer_box.addItem("", "")
         if settings.preferences.printer:
             self.printer_box.addItem(
                 settings.preferences.printer, settings.preferences.printer
             )
             self.printer_box.setCurrentIndex(1)
-        self.printer_message = label(
-            "No modo demo nada é impresso; as páginas vão para output/demo-prints/."
-            if settings.demo is not None
-            else "",
-            "muted",
-        )
+        self.printer_message = label("")
+        if settings.demo is not None:
+            show_phrase(self.printer_message, phrase("settings.demo_printing"), "muted")
         printer = QHBoxLayout()
         printer.setSpacing(SPACE["md"])
         printer.addWidget(self.printer_box)
@@ -236,7 +244,7 @@ class SettingsScreen(RunnerPage):
 
         footer = QHBoxLayout()
         footer.setSpacing(SPACE["md"])
-        self.save_button = action_button("Salvar", self.save, "primary")
+        self.save_button = action_button("", self.save, "primary")
         self.save_button.setToolTip("Ctrl+S")
         footer.addWidget(self.save_button)
         self.message = label("")
@@ -244,15 +252,35 @@ class SettingsScreen(RunnerPage):
         layout.addLayout(footer)
         layout.addStretch()
         theme_manager.changed.connect(self.refresh_theme)
-        self.refresh_theme()
+        self.refresh_language()
+
+    def refresh_language(self):
+        super().refresh_language()
+        self.suppliers_title.setText(text("settings.suppliers"))
+        for title, (key, hint) in zip(self.column_titles, TITLES):
+            title.setText(text(key))
+            title.setToolTip(text(hint) if hint else "")
+        for row in self.rows:
+            row.refresh_language(self.theme_manager.colors)
+        self.no_profiles.setText(text("settings.no_profile"))
+        if not vault.is_available():
+            note = text("settings.no_vault_note")
+        elif app_state.settings.demo is None:
+            note = text("settings.vault_note", vault=vault.vault_name())
+        else:
+            note = text("settings.demo_note")
+        self.password_note.setText(note)
+        self.printer_title.setText(text("settings.printer"))
+        self.printer_box.setAccessibleName(text("settings.printer_name"))
+        self.printer_box.setItemText(0, text("settings.default_printer"))
+        self.save_button.setText(text("settings.save"))
+        rewrite(self.printer_message, self.message)
 
     def _build_grid(self):
         grid = QGridLayout()
         grid.setHorizontalSpacing(SPACE["inner"])
         grid.setVerticalSpacing(SPACE["sm"])
-        for column, text in enumerate(TITLES):
-            title = label(text, "muted", wrap=False)
-            title.setToolTip(TITLE_TIPS.get(text, ""))
+        for column, title in enumerate(self.column_titles):
             grid.addWidget(title, 0, column)
         for index, row in enumerate(self.rows):
             # The option of the password takes a second line of the grid.
@@ -263,7 +291,7 @@ class SettingsScreen(RunnerPage):
 
     def activate(self):
         super().activate()
-        set_message(self.message)
+        show_phrase(self.message)
         demo = app_state.settings.demo is not None
         if not demo and not self._printers_loaded and self.can_start():
             self.launch("printers", load_printers)
@@ -284,7 +312,7 @@ class SettingsScreen(RunnerPage):
             return
         self._apply_accounts()
         self._tested_row = row
-        set_message(row.status, "Conferindo…", "info")
+        show_phrase(row.status, phrase("settings.checking"), "info")
         connection = app_state.settings.connection(row.name)
         self.launch("access", partial(check_access, connection=connection))
 
@@ -295,15 +323,15 @@ class SettingsScreen(RunnerPage):
         try:
             settings.forget_password(row.name)
         except vault.VaultError:
-            set_message(row.status, "A senha não pôde ser removida do cofre.", "error")
+            show_phrase(row.status, phrase("settings.vault_not_removed"), "error")
             return
         row.password.setText(settings.connection(row.name).account.password)
         row.password.setFocus()
         row.show_remembered()
-        text = "Senha removida do cofre."
+        removed = "settings.vault_removed"
         if row.password.text():
-            text += " Agora vale a do arquivo .env."
-        set_message(row.status, text, "success")
+            removed = "settings.vault_removed_env"
+        show_phrase(row.status, phrase(removed), "success")
 
     def save(self):
         if not self.can_start():
@@ -319,27 +347,32 @@ class SettingsScreen(RunnerPage):
         try:
             settings.save_preferences()
         except OSError:
-            set_message(self.message, "As configurações não foram gravadas.", "error")
+            show_phrase(self.message, phrase("settings.not_saved"), "error")
             return
         for row in usable:
             try:
                 row.update_vault()
             except vault.VaultError:
-                text = "A senha não pôde ser alterada no cofre."
-                set_message(row.status, text, "error")
-                set_message(self.message, f"{row.original.label}: {text}", "error")
+                show_phrase(row.status, phrase("settings.vault_not_changed"), "error")
+                problem = partial(self._vault_problem, row.original.label)
+                show_phrase(self.message, problem, "error")
                 return
-        set_message(self.message, "Configurações salvas.", "success")
+        show_phrase(self.message, phrase("settings.saved"), "success")
+
+    @staticmethod
+    def _vault_problem(supplier):
+        error = text("settings.vault_not_changed")
+        return text("settings.supplier_error", supplier=supplier, error=error)
 
     def finish_operation(self, outcome):
         if self.runner.kind == "access":
             status = self._tested_row.status
             if outcome.status == "completed":
-                set_message(status, "Acesso confirmado.", "success")
+                show_phrase(status, phrase("settings.access_confirmed"), "success")
             elif outcome.status == "cancelled":
-                set_message(status)
+                show_phrase(status)
             else:
-                set_message(status, outcome.error, "error")
+                show_phrase(status, outcome.error, "error")
             return
         if outcome.data is None:
             return
@@ -349,8 +382,8 @@ class SettingsScreen(RunnerPage):
             if self.printer_box.findData(printer) < 0:
                 self.printer_box.addItem(printer, printer)
         if not printers:
-            text = outcome.error or "Nenhuma impressora foi encontrada."
-            self.printer_message.setText(text)
+            problem = outcome.error or phrase("settings.no_printer")
+            show_phrase(self.printer_message, problem, "muted")
 
     def _apply_accounts(self):
         for row in self.rows:

@@ -1,16 +1,55 @@
-"""Tabs of the screens, with the theme and the "Sobre" window on the right."""
+"""Tabs of the screens, with the language, the theme and "About" on the right."""
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton, QWidget
 
+from core.i18n import Language, text
+from ui.language import language_manager
 from ui.theme import CONTROL, SPACE, Theme
 
-PAGES = (
-    ("lookup", "Consulta"),
-    ("documents", "Documentos"),
-    ("history", "Histórico"),
-    ("settings", "Configurações"),
-)
+# Each screen and the key of its name.
+PAGES = {
+    "lookup": "nav.lookup",
+    "documents": "nav.documents",
+    "history": "nav.history",
+    "settings": "nav.settings",
+}
+# Short and whole name of each language, always written in that language.
+LANGUAGES = {
+    Language.ENGLISH: ("EN", "English"),
+    Language.PORTUGUESE: ("PT", "Português (Brasil)"),
+}
+
+
+class LanguageSwitch(QWidget):
+    """The languages side by side; the active one is marked like a tab."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.group = QButtonGroup(self)
+        self.buttons = {}
+        for language, (short, name) in LANGUAGES.items():
+            button = navigation_button("tab", short)
+            button.setCheckable(True)
+            button.setAccessibleName(name)
+            button.setToolTip(name)
+            button.clicked.connect(
+                lambda checked=False, language=language: language_manager.choose(
+                    language
+                )
+            )
+            self.group.addButton(button)
+            self.buttons[language] = button
+            layout.addWidget(button)
+        language_manager.changed.connect(self.refresh_language)
+        self.refresh_language()
+
+    def refresh_language(self):
+        self.setAccessibleName(text("nav.language"))
+        self.buttons[language_manager.current].setChecked(True)
 
 
 class NavigationBar(QFrame):
@@ -28,8 +67,8 @@ class NavigationBar(QFrame):
 
         self.group = QButtonGroup(self)
         self.buttons = {}
-        for number, (key, text) in enumerate(PAGES, 1):
-            button = self._button(text, "tab")
+        for number, key in enumerate(PAGES, 1):
+            button = navigation_button("tab")
             button.setCheckable(True)
             button.setToolTip(f"Ctrl+{number}")
             button.clicked.connect(
@@ -40,26 +79,37 @@ class NavigationBar(QFrame):
             layout.addWidget(button)
         layout.addStretch()
 
-        self.theme_button = self._button("", "flat")
+        self.language_switch = LanguageSwitch()
+        layout.addWidget(self.language_switch)
+        self.theme_button = navigation_button("flat")
         self.theme_button.clicked.connect(theme_manager.toggle)
         layout.addWidget(self.theme_button)
-        self.about_button = self._button("Sobre", "flat")
+        self.about_button = navigation_button("flat")
         self.about_button.setToolTip("F1")
         self.about_button.clicked.connect(lambda: self.about_requested.emit())
         layout.addWidget(self.about_button)
         theme_manager.changed.connect(self.refresh_theme)
-        self.refresh_theme()
+        language_manager.changed.connect(self.refresh_language)
+        self.refresh_language()
 
-    @staticmethod
-    def _button(text, role):
-        button = QPushButton(text)
-        button.setProperty("role", role)
-        button.setFixedHeight(CONTROL["navigation"])
-        return button
+    def refresh_language(self):
+        for key, button in self.buttons.items():
+            button.setText(text(PAGES[key]))
+        self.about_button.setText(text("nav.about"))
+        self.refresh_theme()
 
     def refresh_theme(self):
         light = self.theme_manager.current == Theme.LIGHT
-        self.theme_button.setText("Tema escuro" if light else "Tema claro")
+        self.theme_button.setText(
+            text("nav.dark_theme" if light else "nav.light_theme")
+        )
 
     def set_active(self, page):
         self.buttons[page].setChecked(True)
+
+
+def navigation_button(role, text=""):
+    button = QPushButton(text)
+    button.setProperty("role", role)
+    button.setFixedHeight(CONTROL["navigation"])
+    return button

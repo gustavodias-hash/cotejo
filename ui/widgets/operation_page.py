@@ -3,24 +3,26 @@
 from PySide6.QtCore import Signal, Slot
 
 from core.activity_log import ActivityLog
+from core.i18n import text
+from ui.language import phrase
 from ui.operation_runner import OperationRunner
 from ui.widgets.log_panel import LogPanel
 from ui.widgets.operation_panel import OperationPanel
 from ui.widgets.page import Page
 
 OUTCOME_STATES = {
-    "completed": ("Concluído", "success"),
-    "cancelled": ("Interrompido", "warning"),
-    "error": ("Não concluído", "error"),
-    "empty": ("Nada encontrado", "warning"),
+    "completed": ("operation.completed", "success"),
+    "cancelled": ("operation.cancelled", "warning"),
+    "error": ("operation.error", "error"),
+    "empty": ("operation.empty", "warning"),
 }
 
 
 class RunnerPage(Page):
     """One background job at a time; leaving the page interrupts it."""
 
-    def __init__(self, name, theme_manager, parent=None):
-        super().__init__(name, parent)
+    def __init__(self, theme_manager, parent=None):
+        super().__init__(parent)
         self.theme_manager = theme_manager
         self._disposing = False
         self._disposed = False
@@ -95,11 +97,11 @@ class RunnerPage(Page):
 class OperationPage(RunnerPage):
     """Add the operation panel and the activity log."""
 
-    # Text and role, for the status bar.
-    state_changed = Signal(str, str)
+    # Phrase and role, for the status bar.
+    state_changed = Signal(object, str)
 
-    def __init__(self, name, theme_manager, log_placeholder, parent=None):
-        super().__init__(name, theme_manager, parent)
+    def __init__(self, theme_manager, log_placeholder, parent=None):
+        super().__init__(theme_manager, parent)
         self._stopped_by_focus = False
         self.operation = OperationPanel(self.start_execution, self.stop)
         self.log_panel = LogPanel(theme_manager, log_placeholder)
@@ -120,10 +122,10 @@ class OperationPage(RunnerPage):
         if not self._disposed:
             self.operation.set_progress(done, total)
 
-    def set_status(self, text, role="neutral", state=None):
-        """``state`` is the short text of the status bar."""
-        self.operation.set_status(text, role)
-        self.state_changed.emit(text if state is None else state, role)
+    def set_status(self, message, role="neutral", state=None):
+        """``state`` is the short phrase of the status bar."""
+        self.operation.set_status(message, role)
+        self.state_changed.emit(message if state is None else state, role)
 
     def launch(self, kind, job, status, measured=True):
         if not self.can_start():
@@ -139,11 +141,11 @@ class OperationPage(RunnerPage):
     def stop(self):
         if self.runner.busy and not self.runner.context.cancel_event.is_set():
             self.runner.cancel()
-            self.set_status("Interrompendo depois da etapa atual…", "warning")
+            self.set_status(phrase("operation.stopping"), "warning")
             # A disabled button loses the focus; it goes back when the job ends.
             self._stopped_by_focus = self.operation.stop_button.hasFocus()
             self.operation.stop_button.setEnabled(False)
-            self.log.warning("Pedido de interrupção recebido.")
+            self.log.warning(text("operation.stop_requested"))
 
     def finish_operation(self, outcome):
         had_focus = self._stopped_by_focus or self.operation.stop_button.hasFocus()
@@ -152,8 +154,8 @@ class OperationPage(RunnerPage):
         self.operation.execute_button.setEnabled(not self._disposing)
         if had_focus:
             self.operation.execute_button.setFocus()
-        text, role = OUTCOME_STATES[outcome.status]
-        self.set_status(outcome.error or text, role, state=text)
+        key, role = OUTCOME_STATES[outcome.status]
+        self.set_status(outcome.error or phrase(key), role, state=phrase(key))
         if outcome.error:
             self.log.error(outcome.error)
 

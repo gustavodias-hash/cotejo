@@ -185,6 +185,7 @@ TEXTS = {
     "settings.save": "Salvar",
     "settings.saved": "Configurações salvas.",
     "settings.not_saved": "As configurações não foram gravadas.",
+    "settings.checking": "Conferindo…",
     "settings.access_confirmed": "Acesso confirmado.",
     "settings.vault_not_removed": "A senha não pôde ser removida do cofre.",
     "settings.vault_removed": "Senha removida do cofre.",
@@ -194,6 +195,7 @@ TEXTS = {
     # Spreadsheet field
     "file.types": "Planilhas (*.xlsx *.xls *.ods)",
     "file.drop": "Arraste a planilha para cá",
+    "file.reading": "Lendo…",
     "file.or_click": "ou clique para escolher: .xlsx, .xls ou .ods",
     "file.wrong_type": "Este arquivo não é uma planilha .xlsx, .xls ou .ods.",
     "file.one_at_a_time": "Solte uma planilha por vez.",

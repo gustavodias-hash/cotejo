@@ -7,19 +7,16 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout
 
 from core.app_state import app_state
+from core.i18n import format_number, text
 from operations.items import count_items
 from services.item_reader import ENGINES
+from ui.language import Phrase, language_manager, phrase
 from ui.operation_runner import OperationRunner
-from ui.theme import SPACE, label, restyle, set_message
-from ui.widgets.controls import action_button
+from ui.theme import SPACE, label, restyle
+from ui.widgets.controls import action_button, rewrite, show_phrase
 
-SPREADSHEETS = "Planilhas (*.xlsx *.xls *.ods)"
-EMPTY_TITLE = "Arraste a planilha para cá"
-EMPTY_DETAIL = "ou clique para escolher: .xlsx, .xls ou .ods"
-WRONG_TYPE = "Este arquivo não é uma planilha .xlsx, .xls ou .ods."
 # Room for a message of two lines.
 DROPZONE_HEIGHT = 108
-WRONG_COUNT = "Solte uma planilha por vez."
 
 
 def samples_directory():
@@ -28,12 +25,11 @@ def samples_directory():
     return str(demo.samples_directory) if demo is not None else ""
 
 
-def format_size(size):
-    return f"{max(1, round(size / 1024))} KB"
-
-
-def format_count(count):
-    return "1 item" if count == 1 else f"{count} itens"
+def describe_file(items, size):
+    """Write the number of items and the size, such as "25 items · 6 KB"."""
+    kilobytes = format_number(max(1, round(size / 1024)))
+    size = text("count.kilobytes", count=kilobytes)
+    return f"{text.count('count.items', items)} · {size}"
 
 
 class FileSelector(QFrame):
@@ -65,8 +61,8 @@ class FileSelector(QFrame):
         layout.addWidget(self.detail)
         buttons = QHBoxLayout()
         buttons.setSpacing(SPACE["sm"])
-        self.change_button = action_button("Trocar", choose)
-        self.remove_button = action_button("Remover", self.clear)
+        self.change_button = action_button("", choose)
+        self.remove_button = action_button("", self.clear)
         for button in (self.change_button, self.remove_button):
             button.setMinimumHeight(24)
             button.setCursor(Qt.CursorShape.ArrowCursor)
@@ -76,6 +72,17 @@ class FileSelector(QFrame):
         layout.addStretch()
         self.setFixedHeight(DROPZONE_HEIGHT)
         self.clear()
+        language_manager.changed.connect(self.refresh_language)
+        self.refresh_language()
+
+    def refresh_language(self):
+        self.change_button.setText(text("file.change"))
+        self.remove_button.setText(text("file.remove"))
+        self._show_name()
+        rewrite(self.detail)
+        if self.runner.busy or not self.detail.text():
+            # The problem of this file came from a job, in the previous language.
+            self._read()
 
     @property
     def file_name(self):
@@ -87,27 +94,26 @@ class FileSelector(QFrame):
     def set_path(self, path):
         had_focus = self.remove_button.hasFocus()
         self.path = str(path)
-        self.error = ""
         filled = bool(self.path)
         self.setProperty("filled", filled)
         restyle(self)
         for button in (self.change_button, self.remove_button):
             button.setVisible(filled)
         self._show_name()
-        set_message(self.detail, "Lendo…" if filled else EMPTY_DETAIL, "muted")
-        self.setAccessibleName(
-            f"Planilha de itens: {self.file_name}"
-            if filled
-            else "Escolher a planilha de itens"
-        )
         if had_focus:
             self.setFocus()
+        self._read()
+
+    def _read(self):
+        self.error = ""
+        key = "file.reading" if self.path else "file.or_click"
+        show_phrase(self.detail, phrase(key), "muted")
         self._count()
 
-    def refuse(self, message):
+    def refuse(self, message: Phrase):
         """Explain a problem inside the field and keep the choice as it was."""
         self.error = message
-        set_message(self.detail, message, "error")
+        show_phrase(self.detail, message, "error")
 
     def clear_error(self):
         """Drop a warning about a missing file, not about the chosen one."""
@@ -115,7 +121,10 @@ class FileSelector(QFrame):
             self.clear()
 
     def _show_name(self):
-        name = self.file_name if self.path else EMPTY_TITLE
+        name = self.file_name if self.path else text("file.drop")
+        self.setAccessibleName(
+            text("file.chosen", name=name) if self.path else text("file.choose")
+        )
         room = max(40, self.width() - 3 * SPACE["md"])
         self.title.setText(
             self.title.fontMetrics().elidedText(
@@ -140,8 +149,8 @@ class FileSelector(QFrame):
         if outcome.error:
             self.refuse(outcome.error)
             return
-        size = format_size(Path(self.path).stat().st_size)
-        set_message(self.detail, f"{format_count(outcome.data)} · {size}", "muted")
+        size = Path(self.path).stat().st_size
+        show_phrase(self.detail, partial(describe_file, outcome.data, size), "muted")
 
     def resizeEvent(self, event):  # noqa: N802 - Qt contract
         super().resizeEvent(event)
@@ -173,9 +182,9 @@ class FileSelector(QFrame):
         self._set_dragging(False)
         files = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if len(files) != 1:
-            self.refuse(WRONG_COUNT)
+            self.refuse(phrase("file.one_at_a_time"))
         elif Path(files[0]).suffix.lower() not in ENGINES:
-            self.refuse(WRONG_TYPE)
+            self.refuse(phrase("file.wrong_type"))
         else:
             event.acceptProposedAction()
             self.set_path(files[0])

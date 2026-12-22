@@ -14,8 +14,10 @@ from PySide6.QtWidgets import (
 )
 
 from core.app_state import app_state
+from core.i18n import text
 from ui.geometry import calculate_window_geometry
 from ui.icons import app_icon
+from ui.language import language_manager
 from ui.screens.documents_screen import DocumentsScreen
 from ui.screens.history_screen import HistoryScreen
 from ui.screens.lookup_screen import LookupScreen
@@ -39,8 +41,6 @@ class MainWindow(QMainWindow):
             if theme_manager is not None
             else ThemeManager(QApplication.instance())
         )
-        demo = app_state.settings.demo is not None
-        self.setWindowTitle(f"{APP_NAME} (modo demo)" if demo else APP_NAME)
         self.setWindowIcon(app_icon())
         self._initial_position_pending = True
         self._closing = False
@@ -72,6 +72,11 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         for key in ("lookup", "documents"):
             self.pages[key].state_changed.connect(self.status_bar.show_state)
+        for page in RUNNER_PAGES:
+            # A job writes in the language in which it started.
+            self.pages[page].runner.busy_changed.connect(
+                self.navigation.language_switch.setDisabled
+            )
         self.navigation.page_requested.connect(self.navigate)
         self.navigation.about_requested.connect(self.show_about)
         self.shortcuts = {}
@@ -79,6 +84,8 @@ class MainWindow(QMainWindow):
         self.active_page = "lookup"
         self._display_page("lookup")
         self.pages["lookup"].term_entry.setFocus()
+        language_manager.changed.connect(self.refresh_language)
+        self.refresh_language()
         # Create the native handle to read the real frame margins.
         self.winId()
         screen = QApplication.primaryScreen()
@@ -86,8 +93,12 @@ class MainWindow(QMainWindow):
             self.windowHandle().setScreen(screen)
             self._fit_initial_screen()
 
+    def refresh_language(self):
+        demo = app_state.settings.demo is not None
+        self.setWindowTitle(text("app.demo_title", name=APP_NAME) if demo else APP_NAME)
+
     def _add_shortcuts(self):
-        for number, (page, _text) in enumerate(PAGES, 1):
+        for number, page in enumerate(PAGES, 1):
             self._add_shortcut(f"Ctrl+{number}", lambda page=page: self.navigate(page))
         self._add_shortcut("F1", self.show_about)
         for keys, action in (
@@ -201,6 +212,7 @@ class Application:
             self.qt_app = QApplication(sys.argv if argv is None else argv)
         self.theme_manager = ThemeManager(self.qt_app, settings)
         self.qt_app.setWindowIcon(app_icon())
+        language_manager.translate_qt()
         self.window = MainWindow(self.theme_manager)
 
     def run(self):

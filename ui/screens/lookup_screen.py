@@ -13,30 +13,29 @@ from PySide6.QtWidgets import (
 
 from config.profile import ProfileError
 from core.app_state import app_state
+from core.i18n import text
 from operations.lookup import BatchRequest, run_batch, run_manual
+from ui.language import phrase
 from ui.theme import CONTROL, SPACE, label, line
-from ui.widgets.controls import action_button, chain_focus, show_note
-from ui.widgets.file_selector import SPREADSHEETS, FileSelector, samples_directory
+from ui.widgets.controls import action_button, chain_focus, rewrite_notes, show_note
+from ui.widgets.file_selector import FileSelector, samples_directory
 from ui.widgets.lookup_result import LookupResult
 from ui.widgets.operation_page import OperationPage
 from ui.widgets.page import SidePanel, side_by_side, stacked
 
-NO_PROFILES = "Nenhum perfil de fornecedor. Veja como criar um em Configurações."
 BATCH_SIZES = (3, 1)
 ITEM_SIZES = (1, 2)
 
 
 class LookupScreen(OperationPage):
+    title = "nav.lookup"
+
     def __init__(self, theme_manager, parent=None):
-        super().__init__(
-            "Consulta",
-            theme_manager,
-            "As respostas dos portais aparecem aqui durante a consulta.",
-            parent,
-        )
+        super().__init__(theme_manager, phrase("lookup.log_placeholder"), parent)
         self.supplier_boxes = {}
         side = SidePanel()
-        side.content.addWidget(label("Fornecedores", "section"))
+        self.suppliers_title = label("", "section")
+        side.content.addWidget(self.suppliers_title)
         self.supplier_list = QWidget()
         self.supplier_layout = QVBoxLayout(self.supplier_list)
         self.supplier_layout.setContentsMargins(0, 0, 0, 0)
@@ -47,18 +46,16 @@ class LookupScreen(OperationPage):
         side.content.addSpacing(SPACE["xs"])
         side.content.addWidget(line())
 
-        caption = label("Um item", "section")
-        side.content.addWidget(caption)
+        self.item_title = label("", "section")
+        side.content.addWidget(self.item_title)
         search = QHBoxLayout()
         search.setSpacing(SPACE["sm"])
         self.term_entry = QLineEdit()
         self.term_entry.setMinimumHeight(CONTROL["field"])
-        self.term_entry.setPlaceholderText("EAN, SKU ou descrição")
-        self.term_entry.setAccessibleName("EAN, SKU ou descrição")
         self.term_entry.returnPressed.connect(self.start_manual_search)
-        caption.setBuddy(self.term_entry)
+        self.item_title.setBuddy(self.term_entry)
         search.addWidget(self.term_entry, 1)
-        self.search_button = action_button("Buscar", self.start_manual_search)
+        self.search_button = action_button("", self.start_manual_search)
         search.addWidget(self.search_button)
         side.content.addLayout(search)
         self.term_note = label("")
@@ -66,7 +63,8 @@ class LookupScreen(OperationPage):
         side.content.addSpacing(SPACE["xs"])
         side.content.addWidget(line())
 
-        side.content.addWidget(label("Uma planilha", "section"))
+        self.spreadsheet_title = label("", "section")
+        side.content.addWidget(self.spreadsheet_title)
         self.input_selector = FileSelector(self.select_input_file)
         self.runners.append(self.input_selector.runner)
         side.content.addWidget(self.input_selector)
@@ -79,6 +77,17 @@ class LookupScreen(OperationPage):
         side_by_side(self, side, self.areas)
         self._clear_notes()
         self.refresh_suppliers()
+        self.refresh_language()
+
+    def refresh_language(self):
+        super().refresh_language()
+        self.suppliers_title.setText(text("lookup.suppliers"))
+        self.item_title.setText(text("lookup.single"))
+        self.spreadsheet_title.setText(text("lookup.spreadsheet"))
+        self.term_entry.setPlaceholderText(text("lookup.term"))
+        self.term_entry.setAccessibleName(text("lookup.term"))
+        self.search_button.setText(text("lookup.search"))
+        rewrite_notes(self.supplier_note, self.term_note)
 
     def activate(self):
         self.refresh_suppliers()
@@ -94,14 +103,17 @@ class LookupScreen(OperationPage):
         selected = settings.selected_profiles()
         for name in settings.available_profiles():
             try:
-                text = settings.profile(name).label
+                supplier = settings.profile(name).label
             except ProfileError:
                 continue
-            box = QCheckBox(text)
+            box = QCheckBox(supplier)
             box.setChecked(name in selected)
             self.supplier_boxes[name] = box
             self.supplier_layout.addWidget(box)
-        show_note(self.supplier_note, "" if self.supplier_boxes else NO_PROFILES)
+        show_note(
+            self.supplier_note,
+            "" if self.supplier_boxes else phrase("lookup.no_profile"),
+        )
         chain_focus(
             (
                 *self.supplier_boxes.values(),
@@ -134,9 +146,9 @@ class LookupScreen(OperationPage):
             return
         path = self.open_dialog(
             QFileDialog.getOpenFileName,
-            "Escolher planilha de itens",
+            text("lookup.choose_title"),
             samples_directory(),
-            SPREADSHEETS,
+            text("file.types"),
         )
         if path:
             self.input_selector.set_path(path)
@@ -147,7 +159,7 @@ class LookupScreen(OperationPage):
         self._clear_notes()
         term = self.term_entry.text().strip()
         if not term:
-            show_note(self.term_note, "Digite um EAN, um SKU ou uma descrição.")
+            show_note(self.term_note, phrase("lookup.type_term"))
             self.term_entry.setFocus()
             return
         connections = self._connections()
@@ -156,14 +168,14 @@ class LookupScreen(OperationPage):
         self.result.begin_item(term)
         self._share_height(ITEM_SIZES)
         job = partial(run_manual, term=term, connections=connections)
-        self.launch("manual", job, "Buscando o item…", measured=False)
+        self.launch("manual", job, phrase("lookup.searching"), measured=False)
 
     def start_execution(self):
         if not self.can_start():
             return
         self._clear_notes()
         if not self.input_selector.path:
-            self.input_selector.refuse("Escolha a planilha de itens.")
+            self.input_selector.refuse(phrase("lookup.choose_file"))
             self.input_selector.setFocus()
             return
         connections = self._connections()
@@ -172,9 +184,9 @@ class LookupScreen(OperationPage):
         settings = app_state.settings
         output = self.open_dialog(
             QFileDialog.getSaveFileName,
-            "Salvar planilha de resultado",
+            text("lookup.save_title"),
             settings.result_file_path,
-            "Excel (*.xlsx)",
+            text("lookup.save_types"),
         )
         if not output:
             return
@@ -190,7 +202,7 @@ class LookupScreen(OperationPage):
             notice=settings.notice,
         )
         job = partial(run_batch, request=request)
-        self.launch("batch", job, "Consultando a planilha…")
+        self.launch("batch", job, phrase("lookup.running"))
 
     def show_partial_item(self, result):
         if not self._disposed:
@@ -209,15 +221,13 @@ class LookupScreen(OperationPage):
             else:
                 self.result.show_batch(outcome.data)
         elif outcome.status == "empty":
-            self.log.info("Nenhum fornecedor tem esse item.")
-            self.result.show_message(
-                f"Nenhum fornecedor tem “{self.term_entry.text().strip()}”.\n"
-                "Confira o código ou busque por uma parte da descrição."
-            )
+            self.log.info(text("lookup.nobody_has_it"))
+            term = self.term_entry.text().strip()
+            self.result.show_message(phrase("lookup.nobody_has_term", term=term))
         elif outcome.error:
             self.result.show_message(outcome.error, "danger")
         else:
-            self.result.show_message("Interrompido antes da primeira resposta.")
+            self.result.show_message(phrase("lookup.stopped_early"))
 
     def _share_height(self, sizes):
         self.areas.setSizes([size * 1000 for size in sizes])
@@ -232,10 +242,11 @@ class LookupScreen(OperationPage):
         names = [name for name, box in self.supplier_boxes.items() if box.isChecked()]
         if not names:
             if self.supplier_boxes:
-                show_note(self.supplier_note, "Marque ao menos um fornecedor.")
+                show_note(self.supplier_note, phrase("lookup.choose_supplier"))
             return None
         try:
             return app_state.settings.ready_connections(names)
         except ProfileError as exc:
-            show_note(self.supplier_note, f"{exc} Veja Configurações.", "error")
+            message = text("lookup.see_settings", error=exc)
+            show_note(self.supplier_note, message, "error")
             return None

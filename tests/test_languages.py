@@ -360,15 +360,24 @@ class CrossedSampleTests(RestoreLanguageMixin, PortalTestCase):
         self.assertEqual(len(found), len(read_items(sample_path(name, language)).items))
         return sorted(found, key=lambda item: item[0])
 
-    def test_every_sample_finds_the_same_in_the_other_language(self):
-        for name in SAMPLES:
-            use_language(Language.ENGLISH)
-            expected = self.outcomes(name, Language.ENGLISH)
-            for active in Language:
-                for language in Language:
-                    with self.subTest(sample=name, active=active, sheet=language):
-                        use_language(active)
-                        self.assertEqual(self.outcomes(name, language), expected)
+    def check(self, name):
+        self.assertIn(name, SAMPLES)
+        use_language(Language.ENGLISH)
+        expected = self.outcomes(name, Language.ENGLISH)
+        for active in Language:
+            for language in Language:
+                with self.subTest(active=active, sheet=language):
+                    use_language(active)
+                    self.assertEqual(self.outcomes(name, language), expected)
+
+    def test_replenishment_sample(self):
+        self.check("replenishment")
+
+    def test_simple_sample(self):
+        self.check("simple")
+
+    def test_documents_sample(self):
+        self.check("documents")
 
 
 if __name__ == "__main__":

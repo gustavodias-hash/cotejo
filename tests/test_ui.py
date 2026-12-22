@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.app_state import app_state
+from core.i18n import text
 from cotejo import __version__
 from demo.spreadsheets import sample_path
 from services.spreadsheet_guard import too_many_rows
@@ -49,7 +50,7 @@ from ui.theme import (
 )
 from ui.widgets.about_dialog import AboutDialog
 from ui.widgets.data_table import Cell, Column, DataTable
-from ui.widgets.file_selector import WRONG_COUNT, WRONG_TYPE, FileSelector
+from ui.widgets.file_selector import FileSelector
 from ui.widgets.links import AUTHOR_URL, SOURCE_URL
 from ui.widgets.navigation_bar import PAGES
 
@@ -131,7 +132,7 @@ class QtUiTests(unittest.TestCase):
 
     def test_every_page_opens_from_the_bar(self):
         window = self.window()
-        for page, _text in (*PAGES[1:], PAGES[0]):
+        for page in (*list(PAGES)[1:], "lookup"):
             self.navigate(window, page)
             shown = window.page_stack.currentWidget()
             self.assertIs(shown, window.page_containers[page])
@@ -159,8 +160,8 @@ class QtUiTests(unittest.TestCase):
         self.assertIn(f'href="{AUTHOR_URL}"', dialog.author.text())
         self.assertIn(f'href="{SOURCE_URL}"', dialog.source.text())
         self.assertIn("não coleta nem envia dados", dialog.privacy.text())
-        for text in (dialog.author, dialog.source):
-            self.assertTrue(text.openExternalLinks())
+        for links in (dialog.author, dialog.source):
+            self.assertTrue(links.openExternalLinks())
         dialog.close_button.click()
         flush_deleted_widgets()
         self.assertIsNone(window.findChild(AboutDialog))
@@ -170,9 +171,9 @@ class QtUiTests(unittest.TestCase):
         # Without system fonts, the replacement font may ask for a wider bar.
         bar_width = window.navigation.minimumSizeHint().width()
         self.assertEqual(window.width(), max(720, bar_width))
-        for page, text in PAGES:
+        for page, key in PAGES.items():
             button = window.navigation.buttons[page]
-            self.assertEqual(button.text(), text)
+            self.assertEqual(button.text(), text(key))
             self.assertGreaterEqual(button.width(), button.sizeHint().width())
         self.assertTrue(window.status_bar.credits.isVisible())
 
@@ -186,7 +187,7 @@ class QtUiTests(unittest.TestCase):
 
     def test_shortcuts_change_the_page_and_ignore_what_it_does_not_have(self):
         window = self.window()
-        for number, (page, _text) in enumerate(PAGES, 1):
+        for number, page in enumerate(PAGES, 1):
             window.shortcuts[f"Ctrl+{number}"].activated.emit()
             QTest.qWait(0)
             self.assertEqual(window.active_page, page)
@@ -199,13 +200,13 @@ class QtUiTests(unittest.TestCase):
     def test_message_role_changes_reapply_theme(self):
         message = self.keep(label("", "neutral"))
         message.ensurePolished()
-        for text, role, expected_role, color in (
+        for shown, role, expected_role, color in (
             ("Falha", "error", "error", "danger"),
             ("Conferindo…", "info", "info", "text_secondary"),
             ("", "error", "neutral", "text_secondary"),
         ):
-            with self.subTest(role=role, text=text):
-                set_message(message, text, role)
+            with self.subTest(role=role, shown=shown):
+                set_message(message, shown, role)
                 self.assertEqual(message.property("role"), expected_role)
                 self.assertEqual(
                     message.palette().color(QPalette.ColorRole.WindowText),
@@ -297,10 +298,10 @@ class QtUiTests(unittest.TestCase):
         self.assertIn("25 itens", selector.detail.text())
         self.assertEqual(selector.error, "")
         for paths, message in (
-            ((REPLENISHMENT.with_name("notas.txt"),), WRONG_TYPE),
+            ((REPLENISHMENT.with_name("notas.txt"),), text("file.wrong_type")),
             (
                 (REPLENISHMENT, DOCUMENTS),
-                WRONG_COUNT,
+                text("file.one_at_a_time"),
             ),
         ):
             self.drop(selector, *paths)
@@ -343,7 +344,7 @@ class QtUiTests(unittest.TestCase):
     def test_pages_fit_a_small_notebook_without_scrolling(self):
         # Room left by the title bar and the taskbar in a 1366 x 768 screen.
         window = self.window(1200, 630)
-        for page, _text in PAGES:
+        for page in PAGES:
             window.navigate(page)
             QTest.qWait(0)
             area = window.page_containers[page]
@@ -357,7 +358,7 @@ class QtUiTests(unittest.TestCase):
         selector = window.pages["lookup"].input_selector
         selector.set_path(DOCUMENTS)
         wait_until(lambda: not selector.runner.busy)
-        for page, _text in (*PAGES[1:], PAGES[0]):
+        for page in (*list(PAGES)[1:], "lookup"):
             self.navigate(window, page)
             for kind in (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit):
                 for widget in window.findChildren(kind):
@@ -399,7 +400,7 @@ class QtUiTests(unittest.TestCase):
 
     def test_frequent_actions_have_no_animation(self):
         window = self.window()
-        for page, _text in (*PAGES[1:], PAGES[0]):
+        for page in (*list(PAGES)[1:], "lookup"):
             window.navigate(page)
             QApplication.processEvents()
             for animation in window.findChildren(QAbstractAnimation):

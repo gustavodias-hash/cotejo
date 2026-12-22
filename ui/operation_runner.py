@@ -5,6 +5,7 @@ import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
+from core.i18n import text
 from operations.context import OperationCancelledError, OperationContext, Outcome
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ def _execute(job, context, bridge, generation):
         result = Outcome("cancelled")
     except Exception:
         logger.debug("Job failed", exc_info=True)
-        result = Outcome("error", error="A operação parou por uma falha interna.")
+        result = Outcome("error", error=text("operation.failed"))
     bridge.event.emit(generation, "terminal", result)
 
 
@@ -31,6 +32,7 @@ class OperationRunner(QObject):
     progress = Signal(int, int)
     item = Signal(object)
     finished = Signal(object)
+    busy_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -73,7 +75,9 @@ class OperationRunner(QObject):
         except Exception:
             self.thread = None
             self.context = None
-            self.finished.emit(Outcome("error", error="A operação não pôde começar."))
+            self.finished.emit(Outcome("error", error=text("operation.not_started")))
+            return True
+        self.busy_changed.emit(True)
         return True
 
     def cancel(self):
@@ -120,6 +124,7 @@ class OperationRunner(QObject):
         self.thread = None
         self.context = None
         outcome = self._outcome
+        self.busy_changed.emit(False)
         self.finished.emit(outcome)
         callbacks, self._callbacks = self._callbacks, []
         for callback in callbacks:

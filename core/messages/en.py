@@ -185,6 +185,7 @@ TEXTS = {
     "settings.save": "Save",
     "settings.saved": "Settings saved.",
     "settings.not_saved": "The settings could not be saved.",
+    "settings.checking": "Checking…",
     "settings.access_confirmed": "Access confirmed.",
     "settings.vault_not_removed": "The password could not be removed from the vault.",
     "settings.vault_removed": "Password removed from the vault.",
@@ -194,6 +195,7 @@ TEXTS = {
     # Spreadsheet field
     "file.types": "Spreadsheets (*.xlsx *.xls *.ods)",
     "file.drop": "Drag the spreadsheet here",
+    "file.reading": "Reading…",
     "file.or_click": "or click to choose one: .xlsx, .xls or .ods",
     "file.wrong_type": "This file is not an .xlsx, .xls or .ods spreadsheet.",
     "file.one_at_a_time": "Drop one spreadsheet at a time.",

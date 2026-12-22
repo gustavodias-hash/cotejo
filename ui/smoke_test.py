@@ -104,6 +104,7 @@ def _check_batch(settings, directory):
 def _check_window(directory):
     from PySide6.QtCore import QSettings, QTimer
 
+    from core.i18n import Language, current_language, text
     from cotejo import __version__
     from ui.application import Application
     from ui.widgets.about_dialog import APP_NAME
@@ -116,7 +117,20 @@ def _check_window(directory):
     window.show()
     application.qt_app.processEvents()
     _require(window.isVisible(), "The main window did not open.")
-    _require(window.windowTitle().startswith(APP_NAME), "The window title is wrong.")
+    for language, copy in (
+        (Language.PORTUGUESE, "&Copiar"),
+        (Language.ENGLISH, "&Copy"),
+    ):
+        window.navigation.language_switch.buttons[language].click()
+        application.qt_app.processEvents()
+        _require(current_language() == language, f"{language} was not chosen.")
+        title = text("app.demo_title", name=APP_NAME)
+        _require(window.windowTitle() == title, "The window title is wrong.")
+        name = window.navigation.buttons["lookup"].text()
+        _require(name == text("nav.lookup"), f"The window is not in {language}.")
+        # The menus of the text fields come from a file of Qt.
+        menu = application.qt_app.translate("QWidgetTextControl", "&Copy")
+        _require(menu == copy, f"The menus of Qt are not in {language}.")
     _require(window.active_page == "lookup", "The lookup is not the first page.")
     _require(not window.windowIcon().isNull(), "The window icon is missing.")
 

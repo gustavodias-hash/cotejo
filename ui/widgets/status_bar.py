@@ -3,10 +3,11 @@
 from PySide6.QtWidgets import QStatusBar
 
 from core.app_state import app_state
-from ui.theme import SPACE, label, set_message
-from ui.widgets.links import AUTHOR_NAME, AUTHOR_URL, SOURCE_URL, link, link_label
-
-READY = "Pronto"
+from core.i18n import text
+from ui.language import language_manager, phrase
+from ui.theme import SPACE, label
+from ui.widgets.controls import rewrite, show_phrase
+from ui.widgets.links import author_text, link, link_label, source_link
 
 
 class StatusBar(QStatusBar):
@@ -17,8 +18,8 @@ class StatusBar(QStatusBar):
         # Without this, the texts would stop the window from getting narrower.
         self.setMinimumWidth(1)
         self.setContentsMargins(SPACE["sm"], 0, 0, 0)
-        self.state = label(READY, "neutral", wrap=False)
-        self.mode = label("Modo demo, com dados fictícios", "muted", wrap=False)
+        self.state = label("", "neutral", wrap=False)
+        self.mode = label("", "muted", wrap=False)
         self.portals = link_label(role="muted", wrap=False)
         self.credits = link_label(role="muted", wrap=False)
         for widget in (self.mode, self.portals):
@@ -28,31 +29,32 @@ class StatusBar(QStatusBar):
         self.addWidget(self.portals)
         self.addPermanentWidget(self.credits)
         theme_manager.changed.connect(self.refresh_theme)
-        self.refresh_theme()
+        language_manager.changed.connect(self.refresh_language)
+        self.show_state("")
+        self.refresh_language()
 
-    def show_state(self, text, role="neutral"):
-        set_message(self.state, text or READY, role)
+    def show_state(self, message, role="neutral"):
+        """Show a phrase; without one, the program is ready."""
+        show_phrase(self.state, message or phrase("status.ready"), role)
         self._fit()
+
+    def refresh_language(self):
+        rewrite(self.state)
+        if not self.state.text():
+            self.show_state("")
+        self.mode.setText(text("status.demo"))
+        self.refresh_theme()
 
     def refresh_theme(self):
         colors = self.theme_manager.colors
-        self.credits.setText(
-            f"Desenvolvido por {link(AUTHOR_URL, AUTHOR_NAME, colors)}"
-            f" · {link(SOURCE_URL, 'Código-fonte', colors)}"
-        )
+        self.credits.setText(f"{author_text(colors)} · {source_link(colors)}")
         if self.demo:
             settings = app_state.settings
-            self.portals.setText(
-                "Sites: "
-                + " · ".join(
-                    link(
-                        account.base_url,
-                        settings.profile(name).label,
-                        colors,
-                    )
-                    for name, account in settings.demo.accounts.items()
-                )
+            links = " · ".join(
+                link(account.base_url, settings.profile(name).label, colors)
+                for name, account in settings.demo.accounts.items()
             )
+            self.portals.setText(text("status.sites", links=links))
         self._fit()
 
     def resizeEvent(self, event):  # noqa: N802 - Qt contract

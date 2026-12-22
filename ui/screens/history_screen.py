@@ -1,41 +1,63 @@
 """Saved runs and the changes that each one found."""
 
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from core.app_state import app_state
 from core.changes import ChangeKind, Highlight
-from core.i18n import format_price
+from core.i18n import format_moment, format_number, format_price, text
 from services.history_service import CANCELLED, COMPLETED, FAILED, HistoryService
 from ui.desktop import open_file
-from ui.theme import SPACE, label, set_message
-from ui.widgets.controls import action_button
+from ui.language import phrase
+from ui.theme import SPACE, label
+from ui.widgets.controls import action_button, rewrite, show_phrase
 from ui.widgets.data_table import Cell, Column, DataTable
 from ui.widgets.page import Page, stacked
 
+# Key and tone of each saved status.
+STATUSES = {
+    COMPLETED: ("history.completed", ""),
+    CANCELLED: ("history.stopped", "warning"),
+    FAILED: ("history.failed", "danger"),
+}
+
+
+def _dates():
+    # December and two digits everywhere take the most room.
+    return [format_moment(datetime(2026, 12, 22, 12, 30))]
+
+
+def _prices():
+    return [format_price(1000)]
+
+
+def _counts():
+    return [format_number(1000)]
+
+
 RUN_COLUMNS = (
-    Column("Data", "00/00/0000 00:00", code=True),
-    Column("Planilha"),
+    Column(phrase("history.date"), _dates, code=True),
+    Column(phrase("history.spreadsheet")),
     Column(
-        "Fornecedores", "Ferrajuba Suprimentos (demo), Maruvira Distribuidora (demo)"
+        phrase("history.suppliers"),
+        "Ferrajuba Suprimentos (demo), Maruvira Distribuidora (demo)",
     ),
-    Column("Itens", "0.000", number=True),
-    Column("Mudanças", "0.000", number=True),
-    Column("Situação", "Interrompida"),
+    Column(phrase("history.items"), _counts, number=True),
+    Column(phrase("history.changes"), _counts, number=True),
+    Column(
+        phrase("history.status"),
+        lambda: [text(key) for key, _tone in STATUSES.values()],
+    ),
 )
 CHANGE_COLUMNS = (
-    Column("Item"),
-    Column("Fornecedor", "Maruvira Distribuidora (demo)"),
-    Column("Mudança", "Ficou sem estoque"),
-    Column("Antes", "R$ 0.000,00", number=True),
-    Column("Agora", "R$ 0.000,00", number=True),
+    Column(phrase("history.item")),
+    Column(phrase("history.supplier"), "Maruvira Distribuidora (demo)"),
+    Column(phrase("history.change"), lambda: [name.label for name in Highlight]),
+    Column(phrase("history.before"), _prices, number=True),
+    Column(phrase("history.now"), _prices, number=True),
 )
-STATUS_CELLS = {
-    COMPLETED: Cell("Completa"),
-    CANCELLED: Cell("Interrompida", "warning"),
-    FAILED: Cell("Com falha", "danger"),
-}
 HIGHLIGHT_TONES = {
     Highlight.PRICE_UP: "danger",
     Highlight.SOLD_OUT: "danger",
@@ -44,21 +66,17 @@ HIGHLIGHT_TONES = {
     Highlight.STOCK_UP: "success",
     Highlight.RESTOCKED: "success",
 }
-NO_RUNS = (
-    "Nenhum lote salvo.\nInicie um lote em Consulta para guardar o resultado aqui."
-)
-NO_CHANGES = "Nenhuma mudança de preço ou estoque registrada nesta execução."
-NO_SELECTION = "Selecione uma execução para ver o que mudou."
 
 
 def run_row(run):
+    key, tone = STATUSES.get(run.status, (None, ""))
     return (
-        f"{run.started_at:%d/%m/%Y %H:%M}",
+        format_moment(run.started_at),
         run.input_name,
         ", ".join(run.suppliers),
-        str(run.item_count),
-        str(len(run.changes)),
-        STATUS_CELLS.get(run.status, "-"),
+        format_number(run.item_count),
+        format_number(len(run.changes)),
+        Cell(text(key) if key else "-", tone),
     )
 
 
@@ -66,7 +84,7 @@ def change_row(change):
     if change.kind == ChangeKind.PRICE:
         before, after = format_price(change.before), format_price(change.after)
     else:
-        before, after = str(change.before), str(change.after)
+        before, after = format_number(change.before), format_number(change.after)
     return (
         change.item,
         change.supplier_label,
@@ -76,7 +94,7 @@ def change_row(change):
     )
 
 
-def _section(title, table, *widgets):
+def _section(heading, table, *widgets):
     area = QWidget()
     layout = QVBoxLayout(area)
     layout.setContentsMargins(0, 0, 0, 0)
@@ -84,7 +102,6 @@ def _section(title, table, *widgets):
     bar = QHBoxLayout()
     bar.setContentsMargins(SPACE["inner"], SPACE["sm"], SPACE["inner"], SPACE["sm"])
     bar.setSpacing(SPACE["md"])
-    heading = label(title, "heading", wrap=False)
     heading.setMinimumHeight(30)
     bar.addWidget(heading, 0 if widgets else 1)
     for widget in widgets:
@@ -95,32 +112,51 @@ def _section(title, table, *widgets):
 
 
 class HistoryScreen(Page):
+    title = "nav.history"
+
     def __init__(self, theme_manager, parent=None):
-        super().__init__("Histórico", parent)
+        super().__init__(parent)
         self.runs = []
         self.message = label("")
         self.message.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        self.open_button = action_button("Abrir planilha", self.open_workbook)
+        self.open_button = action_button("", self.open_workbook)
         self.runs_table = DataTable(
-            RUN_COLUMNS, theme_manager, "Execuções salvas", NO_RUNS
+            RUN_COLUMNS,
+            theme_manager,
+            phrase("history.runs_table"),
+            phrase("history.empty"),
         )
         self.runs_table.selection_changed.connect(self.show_selected)
         self.runs_table.doubleClicked.connect(self.open_workbook)
         self.changes_table = DataTable(
-            CHANGE_COLUMNS, theme_manager, "Mudanças da execução selecionada"
+            CHANGE_COLUMNS, theme_manager, phrase("history.changes_table")
         )
+        self.runs_title = label("", "heading", wrap=False)
+        self.changes_title = label("", "heading", wrap=False)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(
             stacked(
-                _section("Execuções", self.runs_table, self.message, self.open_button),
-                _section("Mudanças desde a execução anterior", self.changes_table),
+                _section(
+                    self.runs_title, self.runs_table, self.message, self.open_button
+                ),
+                _section(self.changes_title, self.changes_table),
                 (1, 2),
             )
         )
         self.refresh()
+        self.refresh_language()
+
+    def refresh_language(self):
+        super().refresh_language()
+        self.runs_title.setText(text("history.runs"))
+        self.changes_title.setText(text("history.since_previous"))
+        self.open_button.setText(text("history.open"))
+        self.runs_table.rewrite_rows(run_row(run) for run in self.runs)
+        self.changes_table.rewrite_rows(change_row(c) for c in self._changes)
+        rewrite(self.message)
 
     def activate(self):
         self.refresh()
@@ -139,23 +175,22 @@ class HistoryScreen(Page):
 
     def show_selected(self):
         run = self.selected_run
-        set_message(self.message)
+        show_phrase(self.message)
         self.open_button.setEnabled(run is not None and bool(run.result_path))
-        changes = run.changes if run is not None else ()
-        self.changes_table.set_rows(change_row(change) for change in changes)
-        if run is None:
-            self.changes_table.set_placeholder(NO_SELECTION if self.runs else "")
+        self._changes = run.changes if run is not None else ()
+        self.changes_table.set_rows(change_row(change) for change in self._changes)
+        if run is not None:
+            self.changes_table.set_placeholder(phrase("history.no_changes"))
         else:
-            self.changes_table.set_placeholder(NO_CHANGES)
+            message = phrase("history.select") if self.runs else ""
+            self.changes_table.set_placeholder(message)
 
     def open_workbook(self):
         run = self.selected_run
         if run is None or not run.result_path:
             return
         if Path(run.result_path).is_file():
-            set_message(self.message)
+            show_phrase(self.message)
             open_file(run.result_path)
         else:
-            set_message(
-                self.message, "A planilha foi movida ou apagada.", role="warning"
-            )
+            show_phrase(self.message, phrase("history.moved"), "warning")

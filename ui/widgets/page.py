@@ -3,15 +3,26 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QSplitter, QVBoxLayout, QWidget
 
+from core.i18n import text
+from ui.language import language_manager
 from ui.theme import SIDE_PANEL_WIDTH, SPACE
 
 
 class Page(QWidget):
-    def __init__(self, name, parent=None):
+    """One screen; ``name`` is the one of its tab in the navigation bar."""
+
+    # Key of the name in the catalog.
+    title: str
+
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("page")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.setAccessibleName(name)
+        language_manager.changed.connect(self.refresh_language)
+
+    def refresh_language(self):
+        """Write every text of the screen; the widgets with a class do their own."""
+        self.setAccessibleName(text(self.title))
 
 
 class SidePanel(QWidget):

@@ -10,29 +10,45 @@ from PySide6.QtWidgets import (
 )
 
 from core.activity_log import LogLevel, export_log
+from core.i18n import text
+from ui.language import Phrase, language_manager, phrase, written
 from ui.theme import SPACE, label, mono_font
-from ui.widgets.controls import action_button, chain_focus, combobox, group_updates
+from ui.widgets.controls import (
+    action_button,
+    chain_focus,
+    combobox,
+    group_updates,
+    rename_items,
+    rewrite,
+    show_phrase,
+)
 
 LEVEL_COLORS = {
     LogLevel.INFO: "text_secondary",
     LogLevel.WARNING: "warning",
     LogLevel.ERROR: "danger",
 }
-LEVEL_WIDTH = 7
-FILTERS = (
-    ("Todos os níveis", tuple(LogLevel)),
-    ("Avisos e erros", (LogLevel.WARNING, LogLevel.ERROR)),
-    ("Só erros", (LogLevel.ERROR,)),
+# The lines keep the language in which they were written, so the column has room
+# for the names of the levels in all of them.
+LEVEL_WIDTH = max(
+    len(name) for level in LogLevel for name in text.in_every_language(f"log.{level}")
 )
-EXPORT_TYPES = "Planilha CSV (*.csv);;Texto (*.txt)"
+# The arrow and the space around the text.
+FILTER_MARGIN = 48
+FILTERS = (
+    ("log.all", tuple(LogLevel)),
+    ("log.warnings", (LogLevel.WARNING, LogLevel.ERROR)),
+    ("log.errors", (LogLevel.ERROR,)),
+)
 
 
 class LogPanel(QWidget):
     """One entry per line, in columns: time, level and message."""
 
-    def __init__(self, theme_manager, placeholder="", parent=None):
+    def __init__(self, theme_manager, placeholder: Phrase = "", parent=None):
         super().__init__(parent)
         self.theme_manager = theme_manager
+        self.placeholder = placeholder
         self.entries = []
         self._waiting = []
         self._timer = group_updates(self, self.show_waiting)
@@ -43,19 +59,17 @@ class LogPanel(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(SPACE["inner"], SPACE["xs"], SPACE["inner"], SPACE["xs"])
         bar.setSpacing(SPACE["sm"])
-        bar.addWidget(label("Registro", "section"), 1)
+        self.title = label("", "section")
+        bar.addWidget(self.title, 1)
         self.notice = label("", "muted", wrap=False)
         bar.addWidget(self.notice)
-        self.filter = combobox("Níveis mostrados no registro")
-        self.filter.addItems([text for text, _levels in FILTERS])
-        self.filter.setMinimumWidth(150)
+        self.filter = combobox()
+        self.filter.addItems([key for key, _levels in FILTERS])
         self.filter.currentIndexChanged.connect(self.refresh)
         bar.addWidget(self.filter)
-        self.export_button = action_button("Exportar", self.export)
-        self.export_button.setAccessibleName("Exportar o registro")
+        self.export_button = action_button("", self.export)
         bar.addWidget(self.export_button)
-        self.clear_button = action_button("Limpar", self.clear)
-        self.clear_button.setAccessibleName("Limpar o registro")
+        self.clear_button = action_button("", self.clear)
         bar.addWidget(self.clear_button)
         for widget in (self.filter, self.export_button, self.clear_button):
             widget.setFixedHeight(26)
@@ -68,12 +82,28 @@ class LogPanel(QWidget):
         self.editor.setFont(mono_font())
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.editor.setMinimumHeight(64)
-        self.editor.setPlaceholderText(placeholder)
-        self.editor.setAccessibleName("Registro da execução")
         layout.addWidget(self.editor, 1)
         chain_focus((self.filter, self.export_button, self.clear_button, self.editor))
         theme_manager.changed.connect(self.refresh)
         self._refresh_buttons()
+        language_manager.changed.connect(self.refresh_language)
+        self.refresh_language()
+
+    def refresh_language(self):
+        """The lines stay in the language in which they were written."""
+        self.title.setText(text("log.title"))
+        self.filter.setAccessibleName(text("log.filter_name"))
+        names = [text(key) for key, _levels in FILTERS]
+        rename_items(self.filter, names)
+        longest = max(map(self.filter.fontMetrics().horizontalAdvance, names))
+        self.filter.setMinimumWidth(max(150, longest + FILTER_MARGIN))
+        self.export_button.setText(text("log.export"))
+        self.export_button.setAccessibleName(text("log.export_name"))
+        self.clear_button.setText(text("log.clear"))
+        self.clear_button.setAccessibleName(text("log.clear_name"))
+        self.editor.setPlaceholderText(written(self.placeholder))
+        self.editor.setAccessibleName(text("log.area_name"))
+        rewrite(self.notice)
 
     def clear(self):
         self.entries.clear()
@@ -103,20 +133,20 @@ class LogPanel(QWidget):
 
     def export(self):
         path, _filter = QFileDialog.getSaveFileName(
-            self, "Exportar registro", "registro.csv", EXPORT_TYPES
+            self, text("log.export_title"), text("file.log"), text("log.export_types")
         )
         if not path:
             return
         try:
             export_log(self.entries, path)
         except OSError:
-            self.notice.setText("O arquivo não pôde ser gravado.")
+            show_phrase(self.notice, phrase("log.not_exported"), "muted")
             return
-        self.notice.setText("Registro exportado.")
+        show_phrase(self.notice, phrase("log.exported"), "muted")
 
     def _show_entries(self, entries):
         """Write all of them as one edit: the layout is calculated only once."""
-        _text, levels = FILTERS[self.filter.currentIndex()]
+        _key, levels = FILTERS[self.filter.currentIndex()]
         styles = {}
         for token in ("text_primary", *LEVEL_COLORS.values()):
             styles[token] = QTextCharFormat()
@@ -141,6 +171,6 @@ class LogPanel(QWidget):
 
     def _refresh_buttons(self):
         has_entries = bool(self.entries)
-        self.notice.clear()
+        show_phrase(self.notice)
         self.export_button.setEnabled(has_entries)
         self.clear_button.setEnabled(has_entries)

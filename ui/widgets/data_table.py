@@ -1,5 +1,6 @@
 """Read-only table with semantic colors that follow the theme."""
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QRect, Qt, Signal
@@ -12,6 +13,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QToolTip
 
+from ui.language import Phrase, language_manager, rewritable, written
 from ui.theme import CONTROL, SPACE, mono_font
 from ui.widgets.controls import group_updates
 
@@ -20,15 +22,21 @@ PLACEHOLDER_WIDTH = 440
 
 @dataclass(frozen=True)
 class Column:
-    """``sample`` sets the first width; the column without one takes the rest.
+    """``sample`` sets the width; the column without one takes the rest.
 
-    Numbers go to the right. Numbers and codes use the monospaced font.
+    A function returns every long text of the column in the language in use, and
+    the longest one counts. Numbers go to the right. Numbers and codes use the
+    monospaced font.
     """
 
-    title: str
-    sample: str = ""
+    title: Phrase
+    sample: str | Callable[[], Iterable[str]] = ""
     number: bool = False
     code: bool = False
+
+    @property
+    def samples(self):
+        return self.sample() if callable(self.sample) else (self.sample,)
 
     @property
     def mono(self):
@@ -65,9 +73,14 @@ class _Rows(QStandardItemModel):
         self._toned = []
         self._mono_font = mono_font()
         for index, column in enumerate(columns):
-            header = QStandardItem(column.title)
+            header = QStandardItem()
             header.setTextAlignment(column.alignment)
             self.setHorizontalHeaderItem(index, header)
+        self.name_columns()
+
+    def name_columns(self):
+        for index, column in enumerate(self.columns):
+            self.horizontalHeaderItem(index).setText(written(column.title))
 
     def replace(self, rows):
         self.setRowCount(0)
@@ -79,6 +92,16 @@ class _Rows(QStandardItemModel):
         for row in rows:
             self.appendRow([self._item(*pair) for pair in zip(self.columns, row)])
         self.rows.extend(rows)
+
+    def rewrite(self, rows):
+        """Change the texts in place, so the selection and the position stay."""
+        self.blockSignals(True)
+        for line, row in enumerate(rows):
+            for index, cell in enumerate(row):
+                if cell.text != self.rows[line][index].text:
+                    self.item(line, index).setText(cell.text)
+        self.blockSignals(False)
+        self.rows = rows
 
     def recolor(self):
         # One painting at the end, instead of one signal per cell.
@@ -107,7 +130,7 @@ def _as_cells(values):
 class DataTable(QTableView):
     selection_changed = Signal()
 
-    def __init__(self, columns, theme_manager, name, placeholder=""):
+    def __init__(self, columns, theme_manager, name: Phrase, placeholder: Phrase = ""):
         super().__init__()
         self.columns = columns
         self.theme_manager = theme_manager
@@ -118,7 +141,7 @@ class DataTable(QTableView):
         self.selectionModel().selectionChanged.connect(
             lambda *_ranges: self.selection_changed.emit()
         )
-        self.setAccessibleName(name)
+        self.name = name
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -131,22 +154,37 @@ class DataTable(QTableView):
         self.verticalHeader().hide()
         self.verticalHeader().setDefaultSectionSize(CONTROL["row"])
         self._prepare_header()
-        self.set_placeholder(placeholder)
         theme_manager.changed.connect(self._recolor)
+        language_manager.changed.connect(self.refresh_language)
+        self.set_placeholder("")
+        self.refresh_language()
+        self.set_placeholder(placeholder)
+
+    def refresh_language(self):
+        """The owner of the rows writes them again with :meth:`rewrite_rows`."""
+        self.setAccessibleName(written(self.name))
+        self._rows.name_columns()
+        self._fit_columns()
+        self.set_placeholder(rewritable(self._message), self._placeholder_tone)
 
     def _prepare_header(self):
         header = self.horizontalHeader()
         header.setHighlightSections(False)
         header.setMinimumSectionSize(48)
-        mono, plain = QFontMetrics(mono_font()), self.fontMetrics()
         for index, column in enumerate(self.columns):
             if not column.sample:
                 header.setSectionResizeMode(index, QHeaderView.ResizeMode.Stretch)
+
+    def _fit_columns(self):
+        """Make room for the longest text of each column in the language in use."""
+        mono, plain = QFontMetrics(mono_font()), self.fontMetrics()
+        for index, column in enumerate(self.columns):
+            if not column.sample:
                 continue
             metrics = mono if column.mono else plain
             width = max(
-                metrics.horizontalAdvance(column.sample),
-                plain.horizontalAdvance(column.title),
+                plain.horizontalAdvance(written(column.title)),
+                *(metrics.horizontalAdvance(sample) for sample in column.samples),
             )
             self.setColumnWidth(index, width + 2 * SPACE["inner"] + 2)
 
@@ -161,6 +199,12 @@ class DataTable(QTableView):
         # A batch ends with the rows that it has already shown.
         if rows != self._rows.rows:
             self._rows.replace(rows)
+
+    def rewrite_rows(self, rows):
+        """Write the same rows in another language, with the selection as it was."""
+        self.show_waiting()
+        self._rows.rewrite([_as_cells(row) for row in rows])
+        self.viewport().update()
 
     def append_row(self, values):
         """Add a row to the end, which stays visible."""
@@ -178,11 +222,12 @@ class DataTable(QTableView):
         self.show_waiting()
         return [[cell.text for cell in row] for row in self._rows.rows]
 
-    def set_placeholder(self, text, tone="text_secondary"):
+    def set_placeholder(self, message: Phrase, tone="text_secondary"):
         """Say what is missing in the middle of an empty table."""
-        self.placeholder = text
+        self._message = message
         self._placeholder_tone = tone
-        self.setAccessibleDescription(text)
+        self.placeholder = written(message)
+        self.setAccessibleDescription(self.placeholder)
         self.viewport().update()
 
     def _recolor(self):
