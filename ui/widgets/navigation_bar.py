@@ -26,6 +26,8 @@ class LanguageSwitch(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # As tall as a tab, so the mark of the active one is not cut.
+        self.setFixedHeight(CONTROL["navigation"])
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)

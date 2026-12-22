@@ -286,7 +286,7 @@ class DocumentsScreenTests(ScreenTestCase):
             )
 
     def test_demo_printing_saves_the_first_pages(self):
-        self.assertIn("demo-prints", self.screen.destination.text())
+        self.assertIn("output/demo-prints/", self.screen.destination.text())
         self.screen.start_execution()
         text = self.finish(self.screen)
         files = list((self.directory / "demo-prints").glob("cotacao-*.pdf"))

@@ -28,11 +28,6 @@ LEVEL_COLORS = {
     LogLevel.WARNING: "warning",
     LogLevel.ERROR: "danger",
 }
-# The lines keep the language in which they were written, so the column has room
-# for the names of the levels in all of them.
-LEVEL_WIDTH = max(
-    len(name) for level in LogLevel for name in text.in_every_language(f"log.{level}")
-)
 # The arrow and the space around the text.
 FILTER_MARGIN = 48
 FILTERS = (
@@ -103,6 +98,12 @@ class LogPanel(QWidget):
         self.clear_button.setAccessibleName(text("log.clear_name"))
         self.editor.setPlaceholderText(written(self.placeholder))
         self.editor.setAccessibleName(text("log.area_name"))
+        if self.entries:
+            # New lines may need a wider column of levels.
+            bar = self.editor.verticalScrollBar()
+            position = bar.value()
+            self.refresh()
+            bar.setValue(position)
         rewrite(self.notice)
 
     def clear(self):
@@ -154,6 +155,7 @@ class LogPanel(QWidget):
         cursor = QTextCursor(self.editor.document())
         cursor.movePosition(QTextCursor.MoveOperation.End)
         first = self.editor.document().isEmpty()
+        width = self._level_width()
         cursor.beginEditBlock()
         for entry in entries:
             if entry.level not in levels:
@@ -161,13 +163,18 @@ class LogPanel(QWidget):
             if not first:
                 cursor.insertBlock()
             first = False
-            level = f"{entry.label:<{LEVEL_WIDTH}}  "
+            level = f"{entry.label:<{width}}  "
             cursor.insertText(f"{entry.time:%H:%M:%S}  ", styles["text_secondary"])
             cursor.insertText(level, styles[LEVEL_COLORS[entry.level]])
             cursor.insertText(entry.message, styles["text_primary"])
         cursor.endEditBlock()
         bar = self.editor.verticalScrollBar()
         bar.setValue(bar.maximum())
+
+    def _level_width(self):
+        """Make room for the levels of this language and of the lines before it."""
+        names = {level.label for level in LogLevel}
+        return max(map(len, names | {entry.label for entry in self.entries}))
 
     def _refresh_buttons(self):
         has_entries = bool(self.entries)

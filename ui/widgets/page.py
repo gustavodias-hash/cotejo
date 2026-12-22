@@ -45,9 +45,16 @@ def side_by_side(page, side, main):
     layout.addWidget(main, 1)
 
 
+class Areas(QSplitter):
+    """The content of each area scrolls, so they use only the room that is left."""
+
+    def sizeHint(self):  # noqa: N802 - Qt contract
+        return self.minimumSizeHint()
+
+
 def stacked(first, second, sizes):
     """Two areas with a divider that can be dragged."""
-    splitter = QSplitter(Qt.Orientation.Vertical)
+    splitter = Areas(Qt.Orientation.Vertical)
     splitter.setHandleWidth(5)
     splitter.setChildrenCollapsible(False)
     splitter.addWidget(first)

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 import main
 from core import i18n
+from core.activity_log import LogEntry, LogLevel
 from core.app_state import app_state
 from core.i18n import Language, use_language
 from demo.dataset import PRODUCTS, SUPPLIER_A
@@ -258,7 +259,8 @@ class LiveChangeTests(LanguageTestCase):
         self.assertEqual(self.window.status_bar.state.text(), "Done")
         # The lines of the log are what happened, in the language of that moment.
         screen.log_panel.filter.setCurrentIndex(0)
-        self.assertEqual(screen.log_panel.text(), lines)
+        # Only the room of the column of levels may change.
+        self.assertEqual(screen.log_panel.text().split(), lines.split())
         self.assertTrue(screen.result.open_button.isVisible())
 
     def test_lookup_with_one_item(self):
@@ -510,6 +512,31 @@ class LayoutTests(LanguageTestCase):
                     self.assertGreater(width, metrics.horizontalAdvance(title), page)
 
         self.each_view(check)
+
+
+class ShortWindowTests(LanguageTestCase):
+    def test_result_of_one_item_does_not_make_the_page_scroll(self):
+        self.window.setMinimumSize(0, 0)
+        self.window.resize(1440, 560)
+        screen = self.open_page("lookup")
+        for language in Language:
+            self.click_language(language)
+            screen.term_entry.setText(PRODUCTS[21].ean)
+            screen.search_button.click()
+            self.finish(screen)
+            QCoreApplication.processEvents()
+            area = self.window.page_containers["lookup"]
+            self.assertEqual(area.verticalScrollBar().maximum(), 0, language)
+
+    def test_levels_of_the_log_stay_in_columns_after_a_change(self):
+        panel = self.open_page("lookup").log_panel
+        panel.clear()
+        for language in (PORTUGUESE, ENGLISH):
+            self.click_language(language)
+            panel.append(LogEntry(LogLevel.WARNING, "mensagem"))
+        lines = panel.text().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(len({line.index("mensagem") for line in lines}), 1, lines)
 
 
 class NumbersInTheSummaryTests(LanguageTestCase):

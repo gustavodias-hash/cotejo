@@ -130,7 +130,8 @@ class DocumentsScreen(OperationPage):
         if self.action_box.currentData() == SAVE:
             hint = text("documents.folder_hint")
         elif settings.demo is not None:
-            hint = text("documents.demo_hint")
+            # The folder goes whole to the next line instead of breaking in it.
+            hint = text("documents.demo_hint").replace(" output/", "\noutput/")
         else:
             printer = settings.preferences.printer or text("documents.default_printer")
             hint = text("documents.printer_hint", printer=printer)
