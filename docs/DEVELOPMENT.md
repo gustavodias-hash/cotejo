@@ -64,17 +64,34 @@ The program uses the password typed in this session, then the one in the vault a
 
 A redirect from `https` to `http` is refused. These values are in `services/portal_http_client.py` and `services/spreadsheet_guard.py`.
 
-### Headless options
+### Command line
+
+```bash
+python -m cotejo batch --demo --input demo/samples/en/replenishment-items.xlsx --output output/results.xlsx
+```
+
+It exits with 0 when the batch is complete, 1 when it fails, 2 when an argument or setting is wrong and 130 when it is interrupted. The sample in Portuguese is `demo/samples/pt-BR/itens-reposicao.xlsx`.
 
 | Option | Effect |
 |---|---|
 | `--input`, `--output` | Spreadsheet of items and workbook to write |
 | `--profiles` | Names of the profiles, separated by commas. Without it, the choice saved in the settings screen is used |
 | `--log` | Exports the log to a `.csv` or `.txt` file |
-| `--lang` | `en` or `pt-BR`, for this run only. See [Languages](#languages) |
+| `--lang` | `en` or `pt-BR`, the language of the messages and of the workbook, for this run only. See [Languages](#languages) |
 | `--demo` | Uses the simulated portals |
 
 Ctrl+C stops the batch after the current step and saves the partial result. If the output file is open in another program, the result goes to a new file with the date and time in its name. In the Windows Task Scheduler, start `.venv\Scripts\python.exe` with these arguments and set "Start in" to the project folder.
+
+## Order quantity
+
+When the spreadsheet has current stock, minimum stock and daily usage, Cotejo suggests how much to order:
+
+```text
+reorder point      = daily usage × lead time + minimum stock
+suggested quantity = reorder point + daily usage × 30 − current stock
+```
+
+The lead time comes from the supplier with the best price, and nothing is suggested while the stock is above the reorder point. With 12 units in stock, a minimum of 20, a usage of 4 per day and a lead time of 5 days, the reorder point is 4 × 5 + 20 = 40 and the suggestion is 40 + 4 × 30 − 12 = 148 units. `tests/test_replenishment.py` checks this example.
 
 ## Languages
 
@@ -206,9 +223,15 @@ The command:
 
 What to do about a vulnerability is in [INCIDENT.md](INCIDENT.md).
 
+## Real portals
+
+Copy [.env.example](../.env.example) to `.env` with the address and the account of the portal, as in [Configuration](#configuration), and describe its pages in a file in `profiles/`, as below. Use only portals where you have an account and whose terms allow automated access.
+
+Printing the first page of a quote or datasheet needs Windows and [SumatraPDF](https://www.sumatrapdfreader.org/).
+
 ## Create a portal profile
 
-A profile describes the pages of one portal, so a new supplier needs no new code. Use only portals where you have an account and whose terms allow automated access.
+A profile describes the pages of one portal, so a new supplier needs no new code.
 
 1. Copy `profiles/demo-supplier-a.json` (search by POST, tables) or `profiles/demo-supplier-b.json` (search by GET) to `profiles/<name>.json`. The name accepts letters, numbers, `-` and `_`, and must not start with `demo-`, which is reserved for the simulated portals.
 2. Open the portal in a browser and, with the developer tools, find the values of each section:

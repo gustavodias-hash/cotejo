@@ -24,7 +24,7 @@ def suggest(item: Item, lead_time_days: int) -> Replenishment:
 
 class ReplenishmentTests(unittest.TestCase):
     def test_documented_example(self):
-        # The example of the README: 4 x 5 + 20 = 40 and 40 + 4 x 30 - 12 = 148.
+        # The example of docs/DEVELOPMENT.md: 4 x 5 + 20 = 40 and 40 + 4 x 30 - 12 = 148.
         self.assertEqual(COVERAGE_DAYS, 30)
         suggestion = suggest(item(12), 5)
         self.assertEqual(suggestion.reorder_point, 40)

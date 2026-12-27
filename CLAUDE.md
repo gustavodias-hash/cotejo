@@ -56,11 +56,11 @@ python -m pip_audit -r requirements-lock.txt --ignore-vuln CVE-2026-137940
 ## Conventions
 
 - Code, comments, docstrings, test names and technical docs in English.
-- `README.md` in English and `README.pt-BR.md` in Portuguese, with the same content in the same order: Try it, Features, Screenshots, How it works, Technical decisions, Quality, Development, How it was built, License. They present the project; the settings, the tests and the build are in `docs/DEVELOPMENT.md`. Besides the version of Python, no versions or test counts, and measurements come from `docs/performance.md`. `tests/test_replenishment.py` uses the example of "Order quantity".
-- Conventional Commits in English, in the imperative mood.
+- `README.md` in English and `README.pt-BR.md` in Portuguese, with the same content in the same order and up to 400 words of text each, without counting tables, images and code. There is no fixed list of sections. They present the project; the settings, the command line, the order quantity, real portals, the tests and the build are in `docs/DEVELOPMENT.md`. Besides the version of Python, no versions or test counts, and measurements come from `docs/performance.md`. `tests/test_replenishment.py` uses the example of "Order quantity", in `docs/DEVELOPMENT.md`.
+- Conventional Commits in English, in the imperative mood. One change per commit, made when it is ready and its test passes, with a title of up to 72 characters and a body, up to 3 lines, only when the reason is not obvious. Never rewrite pushed history or change a date. A push, a pull request or a release needs the author's authorization.
 - Screenshots in `docs/screenshots/<screen>-desktop-<theme>.webp` in English, with `-pt` before the extension in Portuguese, 1440 px wide, up to about 150 KB each. The GIFs of the batch are 960 px wide. Each README uses the ones of its language.
 - MIT license, and the discreet credit with the source link in the status bar and in the "About" window.
-- SemVer. A `v*` tag makes CI build a draft release with the package, its checksum and its attestation, published by hand. A published release is immutable.
+- SemVer. A `v*` tag makes CI build a draft release with the package, its checksum and its attestation, published by hand. Its notes have up to 80 words on what changed for the user, besides the SHA-256 and the command that checks the file. A published release is immutable.
 - GitHub Actions are pinned by commit SHA, with the version in a comment, and only the release job has more than read permission.
 
 ### Shared standards
