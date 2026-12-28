@@ -1267,9 +1267,9 @@ types-openpyxl==3.1.5.20261204 \
     --hash=sha256:abad76f2b02bcef41d978cf148d3d09c9c20311a7a9dc8aaf49c0b2da1b58a8d \
     --hash=sha256:bbfeee95a1bf41b3a6264f6a3ad8a1746f5094452e9cf0be7edb120a902d104d
     # via -r requirements-dev.txt
-types-pywin32==312.0.0.20261215 \
-    --hash=sha256:c584b5ae4664e1d490ef45c81f0a9c417b9509a1f487315865c6512ac7ed984e \
-    --hash=sha256:faa84d49922825d51d9bb8b1c18f1c5fa95170245ad5789be0f90708731dc755
+types-pywin32==312.0.0.20261221 \
+    --hash=sha256:2dcc105dc181748072f1f7e40b6bbaf0c509ee2906d6ebde3e66ea0a0517dcf5 \
+    --hash=sha256:4c97c4be842d4e490c0d63fce9413341d18fe4e24cc510065db551fe1171736d
     # via -r requirements-dev.txt
 types-requests==2.33.0.20261030 \
     --hash=sha256:06cfc2e92399bf46eda78a65cd0e2203d29ebbeede78b4ab0a5922f749ce1492 \
